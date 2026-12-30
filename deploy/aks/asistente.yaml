@@ -1,0 +1,63 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: asistente
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: asistente
+  template:
+    metadata:
+      labels:
+        app: asistente
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: asistente
+          image: vidacruz-asistente:local
+          ports:
+            - name: http
+              containerPort: 8082
+          envFrom:
+            - configMapRef:
+                name: asistente-config
+            - secretRef:
+                name: asistente-secret
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 768Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            failureThreshold: 30
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: http
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: asistente
+spec:
+  selector:
+    app: asistente
+  ports:
+    - name: http
+      port: 8082
+      targetPort: http
