@@ -1,7 +1,9 @@
-package com.vidacruz.asistente;
+package com.vidacruz.asistente.adaptador.corpus;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.vidacruz.asistente.aplicacion.ConsultaClinica.IndiceProtocolos;
+import com.vidacruz.asistente.dominio.Seccion;
 import java.io.IOException;
 import java.text.Normalizer;
 import java.util.*;
@@ -10,7 +12,7 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
 @Component
-class Corpus {
+public class Corpus implements IndiceProtocolos {
     private static final Set<String> PALABRAS_COMUNES = Set.of("cuales", "cuando", "como", "para", "ante",
             "cual", "dice", "tiene", "sobre", "primera", "puedo", "debe", "segun", "entre", "desde");
     private static final Map<String, Set<String>> TEMAS = Map.of(
@@ -19,7 +21,7 @@ class Corpus {
             "PROTO-003", Set.of("deshidratacion", "deshidratado", "deshidratada", "003"));
     private final List<VectorSeccion> indice;
 
-    Corpus(ObjectMapper json) throws IOException {
+    public Corpus(ObjectMapper json) throws IOException {
         try (var entrada = new ClassPathResource("protocolos.json").getInputStream()) {
             List<Seccion> secciones = json.readValue(entrada, new TypeReference<>() {});
             this.indice = secciones.stream().map(seccion -> new VectorSeccion(seccion,
@@ -28,7 +30,8 @@ class Corpus {
         }
     }
 
-    List<Seccion> recuperar(String pregunta) {
+    @Override
+    public List<Seccion> recuperar(String pregunta) {
         Set<String> consulta = palabras(pregunta);
         return indice.stream().filter(vector -> coincidencias(consulta, vector.tema()) > 0)
                 .map(vector -> new Resultado(vector.seccion(), similitud(consulta, vector)))
@@ -53,7 +56,6 @@ class Corpus {
                 .collect(Collectors.toUnmodifiableSet());
     }
 
-    record Seccion(String protocolo, String titulo, String seccion, String terminos, String texto) {}
     private record VectorSeccion(Seccion seccion, Set<String> tema, Set<String> contenido) {}
     private record Resultado(Seccion seccion, double puntuacion) {}
 }

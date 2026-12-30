@@ -4,6 +4,7 @@ import json
 import os
 import time
 import unittest
+import uuid
 from datetime import datetime, timedelta, timezone
 from urllib.error import HTTPError
 from urllib.parse import urlencode
@@ -88,6 +89,23 @@ class Integracion(unittest.TestCase):
         self.assertEqual(codigo, 409)
         self.esperar(lambda: proyeccion()["NO_URGENTE"] == activos)
 
+        directo = self.crear()
+        self.esperar(lambda: proyeccion()["NO_URGENTE"] == activos + 1)
+        codigo, _ = peticion(TRIAGE, f"/triage/pacientes/{directo['id']}/estado", "PATCH", {"estado": "ALTA"})
+        self.assertEqual(codigo, 200)
+        self.esperar(lambda: proyeccion()["NO_URGENTE"] == activos)
+        fecha_directa = datetime.fromisoformat(directo["fechaRegistro"])
+        ventana_directa = urlencode({
+            "desde": (fecha_directa - timedelta(milliseconds=1)).isoformat(),
+            "hasta": (fecha_directa + timedelta(milliseconds=1)).isoformat(),
+        })
+        codigo, horas = peticion(TRIAGE, "/triage/reportes/operacion?" + ventana_directa)
+        self.assertEqual(codigo, 200)
+        self.assertEqual(len(horas), 1)
+        self.assertEqual(horas[0]["totalRegistrados"], 1)
+        self.assertIsNone(horas[0]["esperaPromedioMinutos"])
+        self.assertIsNone(horas[0]["esperaP95Minutos"])
+
         consulta = urlencode({
             "desde": (antes - timedelta(seconds=1)).isoformat(),
             "hasta": (datetime.now(timezone.utc) + timedelta(seconds=1)).isoformat(),
@@ -96,6 +114,10 @@ class Integracion(unittest.TestCase):
         self.assertEqual(codigo, 200)
         self.assertTrue(any(fila["porNivel"]["NO_URGENTE"] and fila["esperaP95Minutos"] is not None
                             for fila in filas), filas)
+        for fila in filas:
+            self.assertEqual(fila["totalRegistrados"], sum(fila["porNivel"].values()))
+            if fila["esperaPromedioMinutos"] is not None:
+                self.assertGreaterEqual(fila["esperaP95Minutos"], 0)
 
     def test_autorizacion_y_validacion(self):
         codigo, _ = peticion(TRIAGE, "/triage/pacientes", "POST", paciente(), autenticada=False)
@@ -108,6 +130,9 @@ class Integracion(unittest.TestCase):
         codigo, datos = peticion(TRIAGE, "/triage/pacientes", "POST", invalido)
         self.assertEqual(codigo, 400)
         self.assertIn("presionDiastolica", json.dumps(datos, ensure_ascii=False))
+        codigo, datos = peticion(TRIAGE, f"/triage/pacientes/{uuid.uuid4()}")
+        self.assertEqual(codigo, 404)
+        self.assertEqual(datos["detail"], "Paciente no encontrado")
 
     def test_rag_citas_y_abstencion(self):
         casos = (
@@ -126,11 +151,24 @@ class Integracion(unittest.TestCase):
 
     @unittest.skipUnless(os.environ.get("PROBAR_SLA") == "1", "Requiere SLA_CRITICO=1 y PROBAR_SLA=1")
     def test_escalamiento_alerta_y_reconexion(self):
+        excluidos = {}
+        for estado in ("EN_CONSULTA", "ALTA"):
+            paciente_excluido = self.crear(130)
+            ruta_excluida = f"/triage/pacientes/{paciente_excluido['id']}"
+            codigo, datos = peticion(TRIAGE, ruta_excluida + "/estado", "PATCH", {"estado": estado})
+            self.assertEqual(codigo, 200, datos)
+            excluidos[estado] = ruta_excluida
+
         registrado = self.crear(130)
         self.assertEqual(registrado["slaMinutos"], 1)
         identificador = registrado["id"]
         ruta = f"/triage/pacientes/{identificador}"
         self.esperar(lambda: peticion(TRIAGE, ruta)[1]["escalado"], segundos=80)
+        for estado, ruta_excluida in excluidos.items():
+            codigo, datos = peticion(TRIAGE, ruta_excluida)
+            self.assertEqual(codigo, 200)
+            self.assertEqual(datos["estado"], estado)
+            self.assertFalse(datos["escalado"])
 
         solicitud = Request(TRIAGE + "/triage/alertas/escalamientos",
                             headers={"X-API-Key": os.environ["APP_API_KEY"]})
@@ -155,6 +193,8 @@ class Integracion(unittest.TestCase):
         codigo, datos = peticion(TRIAGE, ruta + "/estado", "PATCH", {"estado": "ALTA"})
         self.assertEqual(codigo, 200, datos)
         self.assertTrue(datos["escalado"])
+        codigo, datos = peticion(TRIAGE, excluidos["EN_CONSULTA"] + "/estado", "PATCH", {"estado": "ALTA"})
+        self.assertEqual(codigo, 200, datos)
 
 
 if __name__ == "__main__":

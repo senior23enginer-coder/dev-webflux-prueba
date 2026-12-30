@@ -16,7 +16,15 @@ El comando levanta PostgreSQL, Kafka, Redis y ambos servicios. Triage se publica
 
 ## Arquitectura
 
-El repositorio Maven contiene dos aplicaciones desplegables. `triage/` contiene la API clínica, el clasificador, el acceso R2DBC, la auditoría, el reporte SQL y las alertas. `asistente/` contiene las APIs de consulta y estado, el corpus, la integración GPT y el consumidor Kafka. `comun/` es una biblioteca de contrato de eventos y controles HTTP compartidos. `tests/` verifica la integración de ambos servicios, `docs/adr/` recoge decisiones y `deploy/aks/` contiene los manifests de Kubernetes.
+El repositorio Maven contiene dos aplicaciones desplegables, `triage/` y `asistente/`. El enunciado delega el diseño interno. Cada servicio organiza el código por puertos y adaptadores:
+
+| Paquete | Responsabilidad |
+| --- | --- |
+| `dominio` | Clasificación, estados y datos del paciente en Triage. Secciones del corpus en Asistente. |
+| `aplicacion` | Casos de uso y puertos que definen las operaciones requeridas por el núcleo. Los errores se expresan sin códigos HTTP. |
+| `adaptador` | HTTP, tareas periódicas y Kafka como entradas. R2DBC, Kafka productor, Redis, el índice del corpus y Spring AI como salidas, según el servicio. |
+
+Las clases de arranque ensamblan los puertos con Spring. El reporte SQL vive en el adaptador de PostgreSQL y la selección de GPT se interpreta en el adaptador del LLM antes de construir una respuesta clínica. `comun/` contiene el contrato de eventos y los controles HTTP compartidos. `tests/` verifica la integración, `docs/adr/` recoge las decisiones y `deploy/aks/` contiene los manifests.
 
 ```mermaid
 flowchart LR

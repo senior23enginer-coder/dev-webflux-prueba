@@ -10,12 +10,5 @@ public record EventoTriage(
 
     public enum Nivel { CRITICO, URGENTE, URGENTE_2, NO_URGENTE, NO_URGENTE_2 }
 
-    public enum Estado {
-        REGISTRADO, EN_CONSULTA, ALTA;
-
-        public boolean permite(Estado siguiente) {
-            return (this == REGISTRADO && siguiente == EN_CONSULTA)
-                    || (this != ALTA && siguiente == ALTA);
-        }
-    }
+    public enum Estado { REGISTRADO, EN_CONSULTA, ALTA }
 }

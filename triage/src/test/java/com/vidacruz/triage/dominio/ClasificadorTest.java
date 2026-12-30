@@ -1,4 +1,4 @@
-package com.vidacruz.triage;
+package com.vidacruz.triage.dominio;
 
 import com.vidacruz.comun.EventoTriage.Estado;
 import com.vidacruz.comun.EventoTriage.Nivel;
@@ -38,6 +38,6 @@ class ClasificadorTest {
             "ALTA,REGISTRADO,false", "ALTA,EN_CONSULTA,false", "ALTA,ALTA,false"
     })
     void transiciones(Estado desde, Estado hasta, boolean valida) {
-        assertThat(desde.permite(hasta)).isEqualTo(valida);
+        assertThat(Paciente.permite(desde, hasta)).isEqualTo(valida);
     }
 }

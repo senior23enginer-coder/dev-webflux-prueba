@@ -1,15 +1,18 @@
-package com.vidacruz.asistente;
+package com.vidacruz.asistente.aplicacion;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.vidacruz.asistente.adaptador.corpus.Corpus;
+import com.vidacruz.asistente.adaptador.llm.SelectorResiliente;
+import com.vidacruz.asistente.dominio.Seccion;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
+import java.util.List;
+import java.util.function.BiFunction;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -62,13 +65,13 @@ class ConsultaClinicaTest {
         });
         for (int i = 0; i < 4; i++) {
             StepVerifier.create(servicio.consultar("Sepsis y sus criterios"))
-                    .expectErrorSatisfies(error -> assertThat(((ResponseStatusException) error).getStatusCode())
-                            .isEqualTo(HttpStatus.SERVICE_UNAVAILABLE)).verify();
+                    .expectError(ConsultaClinica.ProveedorIndisponible.class).verify();
         }
         assertThat(intentos).hasValue(3);
     }
 
-    private ConsultaClinica servicio(ConsultaClinica.Seleccionador proveedor) {
-        return new ConsultaClinica(corpus, proveedor, json, new SimpleMeterRegistry(), Duration.ofSeconds(1));
+    private ConsultaClinica servicio(BiFunction<String, List<Seccion>, Mono<String>> proveedor) {
+        return new ConsultaClinica(corpus,
+                new SelectorResiliente(proveedor, json, new SimpleMeterRegistry(), Duration.ofSeconds(1)));
     }
 }

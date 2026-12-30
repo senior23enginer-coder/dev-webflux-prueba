@@ -1,13 +1,10 @@
-package com.vidacruz.triage;
+package com.vidacruz.triage.dominio;
 
 import com.vidacruz.comun.EventoTriage.Nivel;
 import java.math.BigDecimal;
 import java.util.Locale;
 import java.util.Set;
-import org.springframework.stereotype.Component;
-
-@Component
-class Clasificador {
+public class Clasificador {
     private static final Set<String> ADMINISTRATIVAS = Set.of("documentos", "recolección de resultados",
             "renovación de recetario", "vacunación", "seguimiento");
     private static final BigDecimal OXIGENO_CRITICO = BigDecimal.valueOf(90);
@@ -15,7 +12,7 @@ class Clasificador {
     private static final BigDecimal FIEBRE_URGENTE = new BigDecimal("38.5");
     private static final BigDecimal FIEBRE = new BigDecimal("38.0");
 
-    Nivel clasificar(RegistroPaciente paciente) {
+    public Nivel clasificar(RegistroPaciente paciente) {
         int frecuencia = paciente.frecuenciaCardiaca();
         int sistolica = paciente.presionSistolica();
         BigDecimal oxigeno = paciente.spo2();

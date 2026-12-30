@@ -1,4 +1,4 @@
-package com.vidacruz.triage;
+package com.vidacruz.triage.dominio;
 
 import jakarta.validation.constraints.*;
 import java.math.BigDecimal;
