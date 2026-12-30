@@ -1,0 +1,47 @@
+server:
+  port: 8081
+spring:
+  application:
+    name: triage
+  r2dbc:
+    url: ${TRIAGE_DB_URL:r2dbc:postgresql://localhost:5432/triage}
+    username: ${POSTGRES_USER:triage}
+    password: ${POSTGRES_PASSWORD:}
+  sql:
+    init:
+      mode: always
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.block.ms: 3000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 10000
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,r2dbc
+logging:
+  structured:
+    format:
+      console: logstash
+app:
+  api-key: ${APP_API_KEY:}
+  sla:
+    critico: ${SLA_CRITICO:5}
+    urgente: ${SLA_URGENTE:10}
+    urgente-2: ${SLA_URGENTE_2:30}
+    no-urgente: ${SLA_NO_URGENTE:60}
+    no-urgente-2: ${SLA_NO_URGENTE_2:120}
+  revisar-sla: ${REVISAR_SLA:PT5S}
+  publicar-eventos: ${PUBLICAR_EVENTOS:PT1S}

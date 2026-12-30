@@ -1,0 +1,50 @@
+server:
+  port: 8082
+spring:
+  application:
+    name: asistente
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: ${ASISTENTE_KAFKA_GRUPO:asistente-v1}
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      properties:
+        max.poll.records: 20
+  ai:
+    model:
+      chat: ${SPRING_AI_MODEL_CHAT:openai}
+      embedding: none
+    openai:
+      api-key: ${OPENAI_API_KEY:}
+      chat:
+        options:
+          model: ${OPENAI_MODEL:gpt-5-mini}
+          temperature: 1
+    retry:
+      max-attempts: 1
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,redis
+logging:
+  structured:
+    format:
+      console: logstash
+app:
+  api-key: ${APP_API_KEY:}
+  llm:
+    modo: ${APP_LLM_MODO:openai}
+    timeout: ${LLM_TIMEOUT:PT20S}
