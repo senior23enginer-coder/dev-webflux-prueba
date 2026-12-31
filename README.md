@@ -20,11 +20,13 @@ El repositorio Maven contiene dos aplicaciones desplegables, `triage/` y `asiste
 
 | Paquete | Responsabilidad |
 | --- | --- |
-| `dominio` | Clasificación, estados y datos del paciente en Triage. Secciones del corpus en Asistente. |
-| `aplicacion` | Casos de uso y puertos que definen las operaciones requeridas por el núcleo. Los errores se expresan sin códigos HTTP. |
-| `adaptador` | HTTP, tareas periódicas y Kafka como entradas. R2DBC, Kafka productor, Redis, el índice del corpus y Spring AI como salidas, según el servicio. |
+| `domain` | Clasificación, estados y datos del paciente en Triage. Secciones del corpus en Asistente. |
+| `application` | Casos de uso y puertos que definen las operaciones requeridas por el núcleo. Los errores se expresan sin códigos HTTP. |
+| `adapter` | HTTP, tareas periódicas y Kafka como entradas. R2DBC, Kafka productor, Redis, el índice del corpus y Spring AI como salidas, según el servicio. |
 
 Las clases de arranque ensamblan los puertos con Spring. El reporte SQL vive en el adaptador de PostgreSQL y la selección de GPT se interpreta en el adaptador del LLM antes de construir una respuesta clínica. `comun/` contiene el contrato de eventos y los controles HTTP compartidos. `tests/` verifica la integración, `docs/adr/` recoge las decisiones y `deploy/aks/` contiene los manifests.
+
+Los identificadores Java y el Javadoc están en inglés. Las rutas, los campos JSON y los valores públicos de estado y clasificación conservan la nomenclatura del enunciado.
 
 ```mermaid
 flowchart LR

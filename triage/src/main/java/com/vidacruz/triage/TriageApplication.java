@@ -1,10 +1,10 @@
 package com.vidacruz.triage;
 
-import com.vidacruz.comun.EventoTriage.Nivel;
-import com.vidacruz.triage.aplicacion.PublicarEventos;
-import com.vidacruz.triage.aplicacion.TriageService;
-import com.vidacruz.triage.aplicacion.TriageStore;
-import com.vidacruz.triage.dominio.Clasificador;
+import com.vidacruz.shared.TriageEvent.Level;
+import com.vidacruz.triage.application.PublishEvents;
+import com.vidacruz.triage.application.TriageService;
+import com.vidacruz.triage.application.TriageStore;
+import com.vidacruz.triage.domain.TriageClassifier;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.util.Map;
@@ -16,7 +16,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.transaction.ReactiveTransactionManager;
 import org.springframework.transaction.reactive.TransactionalOperator;
 
-@SpringBootApplication(scanBasePackages = {"com.vidacruz.triage", "com.vidacruz.comun"})
+/** Wires the triage use cases to their adapters and starts the scheduled workflows. */
+@SpringBootApplication(scanBasePackages = {"com.vidacruz.triage", "com.vidacruz.shared"})
 @EnableScheduling
 public class TriageApplication {
     public static void main(String[] args) {
@@ -24,27 +25,27 @@ public class TriageApplication {
     }
 
     @Bean
-    Clock reloj() {
+    Clock clock() {
         return Clock.systemUTC();
     }
 
     @Bean
-    TransactionalOperator transacciones(ReactiveTransactionManager gestor) {
+    TransactionalOperator transactions(ReactiveTransactionManager gestor) {
         return TransactionalOperator.create(gestor);
     }
 
     @Bean
-    TriageService triage(TriageStore datos, Clock reloj, MeterRegistry metricas,
-                         @Value("${app.sla.critico}") int critico, @Value("${app.sla.urgente}") int urgente,
-                         @Value("${app.sla.urgente-2}") int urgente2, @Value("${app.sla.no-urgente}") int noUrgente,
-                         @Value("${app.sla.no-urgente-2}") int noUrgente2) {
-        return new TriageService(datos, new Clasificador(), reloj, metricas, Map.of(
-                Nivel.CRITICO, critico, Nivel.URGENTE, urgente, Nivel.URGENTE_2, urgente2,
-                Nivel.NO_URGENTE, noUrgente, Nivel.NO_URGENTE_2, noUrgente2));
+    TriageService triage(TriageStore data, Clock clock, MeterRegistry metrics,
+                         @Value("${app.sla.critico}") int critical, @Value("${app.sla.urgente}") int urgent,
+                         @Value("${app.sla.urgente-2}") int urgent2, @Value("${app.sla.no-urgente}") int nonUrgent,
+                         @Value("${app.sla.no-urgente-2}") int nonUrgent2) {
+        return new TriageService(data, new TriageClassifier(), clock, metrics, Map.of(
+                Level.CRITICO, critical, Level.URGENTE, urgent, Level.URGENTE_2, urgent2,
+                Level.NO_URGENTE, nonUrgent, Level.NO_URGENTE_2, nonUrgent2));
     }
 
     @Bean
-    PublicarEventos publicarEventos(PublicarEventos.Pendientes pendientes, PublicarEventos.Emisor emisor) {
-        return new PublicarEventos(pendientes, emisor);
+    PublishEvents publishEvents(PublishEvents.Outbox outbox, PublishEvents.Publisher publisher) {
+        return new PublishEvents(outbox, publisher);
     }
 }

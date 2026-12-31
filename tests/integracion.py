@@ -1,4 +1,4 @@
-"""Pruebas de caja negra contra ambos servicios de Docker Compose."""
+"""Black-box checks against both services running in Docker Compose."""
 
 import json
 import os
@@ -12,30 +12,30 @@ from urllib.request import Request, urlopen
 
 
 TRIAGE = os.environ.get("TRIAGE_URL", "http://localhost:8081")
-ASISTENTE = os.environ.get("ASISTENTE_URL", "http://localhost:8082")
+ASSISTANT = os.environ.get("ASISTENTE_URL", "http://localhost:8082")
 
 
-def peticion(base, ruta, metodo="GET", datos=None, autenticada=True):
-    cabeceras = {"X-API-Key": os.environ["APP_API_KEY"]} if autenticada else {}
-    cuerpo = None
-    if datos is not None:
-        cabeceras["Content-Type"] = "application/json"
-        cuerpo = json.dumps(datos).encode()
-    solicitud = Request(base + ruta, data=cuerpo, headers=cabeceras, method=metodo)
+def request_json(base_url, path, method="GET", data=None, authenticated=True):
+    headers = {"X-API-Key": os.environ["APP_API_KEY"]} if authenticated else {}
+    body = None
+    if data is not None:
+        headers["Content-Type"] = "application/json"
+        body = json.dumps(data).encode()
+    request = Request(base_url + path, data=body, headers=headers, method=method)
     try:
-        respuesta = urlopen(solicitud, timeout=25)
-    except HTTPError as error:
-        respuesta = error
-    with respuesta:
-        contenido = respuesta.read()
-        return respuesta.code, json.loads(contenido) if contenido else None
+        response = urlopen(request, timeout=25)
+    except HTTPError as exc:
+        response = exc
+    with response:
+        content = response.read()
+        return response.code, json.loads(content) if content else None
 
 
-def paciente(frecuencia=72):
+def patient_payload(heart_rate=72):
     return {
         "nombreCompleto": "Paciente ficticio",
         "edad": 30,
-        "frecuenciaCardiaca": frecuencia,
+        "frecuenciaCardiaca": heart_rate,
         "presionSistolica": 120,
         "presionDiastolica": 80,
         "spo2": 98,
@@ -46,155 +46,155 @@ def paciente(frecuencia=72):
     }
 
 
-def proyeccion():
-    codigo, estado = peticion(ASISTENTE, "/asistente/estado-urgencias")
-    if codigo != 200:
-        raise AssertionError(f"Estado de urgencias devolvió HTTP {codigo}")
-    return estado
+def projection():
+    code, status = request_json(ASSISTANT, "/asistente/estado-urgencias")
+    if code != 200:
+        raise AssertionError(f"Emergency status returned HTTP {code}")
+    return status
 
 
-class Integracion(unittest.TestCase):
-    def esperar(self, comprobar, segundos=25):
-        limite = time.monotonic() + segundos
-        while time.monotonic() < limite:
-            if comprobar():
+class IntegrationTest(unittest.TestCase):
+    def wait_for(self, condition, seconds=25):
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            if condition():
                 return
             time.sleep(0.5)
-        self.fail(f"No se cumplió la condición en {segundos} segundos")
+        self.fail(f"Condition not met within {seconds} seconds")
 
-    def crear(self, frecuencia=72):
-        codigo, datos = peticion(TRIAGE, "/triage/pacientes", "POST", paciente(frecuencia))
-        self.assertEqual(codigo, 201, datos)
-        return datos
+    def register(self, heart_rate=72):
+        code, data = request_json(TRIAGE, "/triage/pacientes", "POST", patient_payload(heart_rate))
+        self.assertEqual(code, 201, data)
+        return data
 
-    def test_flujo_auditoria_reporte_y_proyeccion(self):
-        activos = proyeccion()["NO_URGENTE"]
-        antes = datetime.now(timezone.utc)
-        registrado = self.crear()
-        ruta = f"/triage/pacientes/{registrado['id']}"
-        self.assertEqual(registrado["nivel"], "NO_URGENTE")
-        self.assertEqual(registrado["estado"], "REGISTRADO")
-        self.esperar(lambda: proyeccion()["NO_URGENTE"] == activos + 1)
-        codigo, datos = peticion(TRIAGE, ruta)
-        self.assertEqual(codigo, 200)
-        self.assertEqual(datos["datos"]["gcs"], 15)
-        self.assertFalse(datos["escalado"])
-        self.assertGreaterEqual(datos["segundosEstadoActual"], 0)
+    def test_flow_audit_report_and_projection(self):
+        active_count = projection()["NO_URGENTE"]
+        started_at = datetime.now(timezone.utc)
+        registered = self.register()
+        path = f"/triage/pacientes/{registered['id']}"
+        self.assertEqual(registered["nivel"], "NO_URGENTE")
+        self.assertEqual(registered["estado"], "REGISTRADO")
+        self.wait_for(lambda: projection()["NO_URGENTE"] == active_count + 1)
+        code, data = request_json(TRIAGE, path)
+        self.assertEqual(code, 200)
+        self.assertEqual(data["datos"]["gcs"], 15)
+        self.assertFalse(data["escalado"])
+        self.assertGreaterEqual(data["segundosEstadoActual"], 0)
 
-        codigo, _ = peticion(TRIAGE, ruta + "/estado", "PATCH", {"estado": "EN_CONSULTA"})
-        self.assertEqual(codigo, 200)
-        codigo, _ = peticion(TRIAGE, ruta + "/estado", "PATCH", {"estado": "ALTA"})
-        self.assertEqual(codigo, 200)
-        codigo, _ = peticion(TRIAGE, ruta + "/estado", "PATCH", {"estado": "EN_CONSULTA"})
-        self.assertEqual(codigo, 409)
-        self.esperar(lambda: proyeccion()["NO_URGENTE"] == activos)
+        code, _ = request_json(TRIAGE, path + "/estado", "PATCH", {"estado": "EN_CONSULTA"})
+        self.assertEqual(code, 200)
+        code, _ = request_json(TRIAGE, path + "/estado", "PATCH", {"estado": "ALTA"})
+        self.assertEqual(code, 200)
+        code, _ = request_json(TRIAGE, path + "/estado", "PATCH", {"estado": "EN_CONSULTA"})
+        self.assertEqual(code, 409)
+        self.wait_for(lambda: projection()["NO_URGENTE"] == active_count)
 
-        directo = self.crear()
-        self.esperar(lambda: proyeccion()["NO_URGENTE"] == activos + 1)
-        codigo, _ = peticion(TRIAGE, f"/triage/pacientes/{directo['id']}/estado", "PATCH", {"estado": "ALTA"})
-        self.assertEqual(codigo, 200)
-        self.esperar(lambda: proyeccion()["NO_URGENTE"] == activos)
-        fecha_directa = datetime.fromisoformat(directo["fechaRegistro"])
-        ventana_directa = urlencode({
-            "desde": (fecha_directa - timedelta(milliseconds=1)).isoformat(),
-            "hasta": (fecha_directa + timedelta(milliseconds=1)).isoformat(),
+        direct_discharge = self.register()
+        self.wait_for(lambda: projection()["NO_URGENTE"] == active_count + 1)
+        code, _ = request_json(TRIAGE, f"/triage/pacientes/{direct_discharge['id']}/estado", "PATCH", {"estado": "ALTA"})
+        self.assertEqual(code, 200)
+        self.wait_for(lambda: projection()["NO_URGENTE"] == active_count)
+        direct_registration_time = datetime.fromisoformat(direct_discharge["fechaRegistro"])
+        direct_window = urlencode({
+            "desde": (direct_registration_time - timedelta(milliseconds=1)).isoformat(),
+            "hasta": (direct_registration_time + timedelta(milliseconds=1)).isoformat(),
         })
-        codigo, horas = peticion(TRIAGE, "/triage/reportes/operacion?" + ventana_directa)
-        self.assertEqual(codigo, 200)
-        self.assertEqual(len(horas), 1)
-        self.assertEqual(horas[0]["totalRegistrados"], 1)
-        self.assertIsNone(horas[0]["esperaPromedioMinutos"])
-        self.assertIsNone(horas[0]["esperaP95Minutos"])
+        code, buckets = request_json(TRIAGE, "/triage/reportes/operacion?" + direct_window)
+        self.assertEqual(code, 200)
+        self.assertEqual(len(buckets), 1)
+        self.assertEqual(buckets[0]["totalRegistrados"], 1)
+        self.assertIsNone(buckets[0]["esperaPromedioMinutos"])
+        self.assertIsNone(buckets[0]["esperaP95Minutos"])
 
-        consulta = urlencode({
-            "desde": (antes - timedelta(seconds=1)).isoformat(),
+        query = urlencode({
+            "desde": (started_at - timedelta(seconds=1)).isoformat(),
             "hasta": (datetime.now(timezone.utc) + timedelta(seconds=1)).isoformat(),
         })
-        codigo, filas = peticion(TRIAGE, "/triage/reportes/operacion?" + consulta)
-        self.assertEqual(codigo, 200)
-        self.assertTrue(any(fila["porNivel"]["NO_URGENTE"] and fila["esperaP95Minutos"] is not None
-                            for fila in filas), filas)
-        for fila in filas:
-            self.assertEqual(fila["totalRegistrados"], sum(fila["porNivel"].values()))
-            if fila["esperaPromedioMinutos"] is not None:
-                self.assertGreaterEqual(fila["esperaP95Minutos"], 0)
+        code, rows = request_json(TRIAGE, "/triage/reportes/operacion?" + query)
+        self.assertEqual(code, 200)
+        self.assertTrue(any(row["porNivel"]["NO_URGENTE"] and row["esperaP95Minutos"] is not None
+                            for row in rows), rows)
+        for row in rows:
+            self.assertEqual(row["totalRegistrados"], sum(row["porNivel"].values()))
+            if row["esperaPromedioMinutos"] is not None:
+                self.assertGreaterEqual(row["esperaP95Minutos"], 0)
 
-    def test_autorizacion_y_validacion(self):
-        codigo, _ = peticion(TRIAGE, "/triage/pacientes", "POST", paciente(), autenticada=False)
-        self.assertEqual(codigo, 401)
-        codigo, datos = peticion(TRIAGE, "/triage/pacientes", "POST", paciente(251))
-        self.assertEqual(codigo, 400)
-        self.assertIn("frecuenciaCardiaca", datos["campos"])
-        invalido = paciente()
-        invalido["presionDiastolica"] = invalido["presionSistolica"]
-        codigo, datos = peticion(TRIAGE, "/triage/pacientes", "POST", invalido)
-        self.assertEqual(codigo, 400)
-        self.assertIn("presionDiastolica", json.dumps(datos, ensure_ascii=False))
-        codigo, datos = peticion(TRIAGE, f"/triage/pacientes/{uuid.uuid4()}")
-        self.assertEqual(codigo, 404)
-        self.assertEqual(datos["detail"], "Paciente no encontrado")
+    def test_authorization_and_validation(self):
+        code, _ = request_json(TRIAGE, "/triage/pacientes", "POST", patient_payload(), authenticated=False)
+        self.assertEqual(code, 401)
+        code, data = request_json(TRIAGE, "/triage/pacientes", "POST", patient_payload(251))
+        self.assertEqual(code, 400)
+        self.assertIn("frecuenciaCardiaca", data["campos"])
+        invalid = patient_payload()
+        invalid["presionDiastolica"] = invalid["presionSistolica"]
+        code, data = request_json(TRIAGE, "/triage/pacientes", "POST", invalid)
+        self.assertEqual(code, 400)
+        self.assertIn("presionDiastolica", json.dumps(data, ensure_ascii=False))
+        code, data = request_json(TRIAGE, f"/triage/pacientes/{uuid.uuid4()}")
+        self.assertEqual(code, 404)
+        self.assertEqual(data["detail"], "Paciente no encontrado")
 
-    def test_rag_citas_y_abstencion(self):
-        casos = (
+    def test_rag_citations_and_abstention(self):
+        cases = (
             ("¿Cuáles son las medidas iniciales ante una crisis hipertensiva?", "PROTO-001", "Medidas iniciales"),
             ("¿Cuándo se administra el primer antibiótico en sepsis?", "PROTO-002", "Acciones iniciales"),
         )
-        for pregunta, protocolo, seccion in casos:
-            codigo, datos = peticion(ASISTENTE, "/asistente/consulta", "POST", {"pregunta": pregunta})
-            self.assertEqual(codigo, 200, datos)
-            self.assertIn({"protocolo": protocolo, "seccion": seccion}, datos["fuentes"])
-        codigo, datos = peticion(ASISTENTE, "/asistente/consulta", "POST", {
+        for question, protocol, section in cases:
+            code, data = request_json(ASSISTANT, "/asistente/consulta", "POST", {"pregunta": question})
+            self.assertEqual(code, 200, data)
+            self.assertIn({"protocolo": protocol, "seccion": section}, data["fuentes"])
+        code, data = request_json(ASSISTANT, "/asistente/consulta", "POST", {
             "pregunta": "¿Cuál es el tratamiento de primera línea para la diabetes tipo 2?",
         })
-        self.assertEqual(codigo, 200)
-        self.assertEqual(datos, {"respuesta": "No existe protocolo disponible para la pregunta.", "fuentes": []})
+        self.assertEqual(code, 200)
+        self.assertEqual(data, {"respuesta": "No existe protocolo disponible para la pregunta.", "fuentes": []})
 
-    @unittest.skipUnless(os.environ.get("PROBAR_SLA") == "1", "Requiere SLA_CRITICO=1 y PROBAR_SLA=1")
-    def test_escalamiento_alerta_y_reconexion(self):
-        excluidos = {}
-        for estado in ("EN_CONSULTA", "ALTA"):
-            paciente_excluido = self.crear(130)
-            ruta_excluida = f"/triage/pacientes/{paciente_excluido['id']}"
-            codigo, datos = peticion(TRIAGE, ruta_excluida + "/estado", "PATCH", {"estado": estado})
-            self.assertEqual(codigo, 200, datos)
-            excluidos[estado] = ruta_excluida
+    @unittest.skipUnless(os.environ.get("PROBAR_SLA") == "1", "Requires SLA_CRITICO=1 and PROBAR_SLA=1")
+    def test_escalation_alert_and_reconnection(self):
+        excluded = {}
+        for status in ("EN_CONSULTA", "ALTA"):
+            excluded_patient = self.register(130)
+            excluded_path = f"/triage/pacientes/{excluded_patient['id']}"
+            code, data = request_json(TRIAGE, excluded_path + "/estado", "PATCH", {"estado": status})
+            self.assertEqual(code, 200, data)
+            excluded[status] = excluded_path
 
-        registrado = self.crear(130)
-        self.assertEqual(registrado["slaMinutos"], 1)
-        identificador = registrado["id"]
-        ruta = f"/triage/pacientes/{identificador}"
-        self.esperar(lambda: peticion(TRIAGE, ruta)[1]["escalado"], segundos=80)
-        for estado, ruta_excluida in excluidos.items():
-            codigo, datos = peticion(TRIAGE, ruta_excluida)
-            self.assertEqual(codigo, 200)
-            self.assertEqual(datos["estado"], estado)
-            self.assertFalse(datos["escalado"])
+        registered = self.register(130)
+        self.assertEqual(registered["slaMinutos"], 1)
+        patient_id = registered["id"]
+        path = f"/triage/pacientes/{patient_id}"
+        self.wait_for(lambda: request_json(TRIAGE, path)[1]["escalado"], seconds=80)
+        for status, excluded_path in excluded.items():
+            code, data = request_json(TRIAGE, excluded_path)
+            self.assertEqual(code, 200)
+            self.assertEqual(data["estado"], status)
+            self.assertFalse(data["escalado"])
 
-        solicitud = Request(TRIAGE + "/triage/alertas/escalamientos",
+        request = Request(TRIAGE + "/triage/alertas/escalamientos",
                             headers={"X-API-Key": os.environ["APP_API_KEY"]})
-        fecha_limite = time.monotonic() + 15
-        with urlopen(solicitud, timeout=15) as respuesta:
-            while time.monotonic() < fecha_limite:
-                linea = respuesta.readline().decode()
-                if linea.startswith("data:"):
-                    alerta = json.loads(linea.removeprefix("data:"))
-                    if alerta["pacienteId"] == identificador:
+        deadline = time.monotonic() + 15
+        with urlopen(request, timeout=15) as response:
+            while time.monotonic() < deadline:
+                line = response.readline().decode()
+                if line.startswith("data:"):
+                    alert = json.loads(line.removeprefix("data:"))
+                    if alert["pacienteId"] == patient_id:
                         break
             else:
                 self.fail("No llegó la alerta del paciente escalado")
-        self.assertGreater(alerta["cursor"], 0)
-        solicitud.add_header("Last-Event-ID", str(alerta["cursor"]))
+        self.assertGreater(alert["cursor"], 0)
+        request.add_header("Last-Event-ID", str(alert["cursor"]))
         with self.assertRaises(TimeoutError):
-            with urlopen(solicitud, timeout=8) as respuesta:
-                while linea := respuesta.readline().decode():
-                    if linea.startswith("data:"):
-                        repetida = json.loads(linea.removeprefix("data:"))
-                        self.assertNotEqual(repetida["pacienteId"], identificador, repetida)
-        codigo, datos = peticion(TRIAGE, ruta + "/estado", "PATCH", {"estado": "ALTA"})
-        self.assertEqual(codigo, 200, datos)
-        self.assertTrue(datos["escalado"])
-        codigo, datos = peticion(TRIAGE, excluidos["EN_CONSULTA"] + "/estado", "PATCH", {"estado": "ALTA"})
-        self.assertEqual(codigo, 200, datos)
+            with urlopen(request, timeout=8) as response:
+                while line := response.readline().decode():
+                    if line.startswith("data:"):
+                        repeated_alert = json.loads(line.removeprefix("data:"))
+                        self.assertNotEqual(repeated_alert["pacienteId"], patient_id, repeated_alert)
+        code, data = request_json(TRIAGE, path + "/estado", "PATCH", {"estado": "ALTA"})
+        self.assertEqual(code, 200, data)
+        self.assertTrue(data["escalado"])
+        code, data = request_json(TRIAGE, excluded["EN_CONSULTA"] + "/estado", "PATCH", {"estado": "ALTA"})
+        self.assertEqual(code, 200, data)
 
 
 if __name__ == "__main__":
