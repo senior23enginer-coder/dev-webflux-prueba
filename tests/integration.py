@@ -125,6 +125,9 @@ class IntegrationTest(unittest.TestCase):
         code, data = request_json(TRIAGE, "/triage/pacientes", "POST", patient_payload(251))
         self.assertEqual(code, 400)
         self.assertIn("frecuenciaCardiaca", data["campos"])
+        code, data = request_json(TRIAGE, "/triage/pacientes", "POST", patient_payload(250.9))
+        self.assertEqual(code, 400, data)
+        self.assertIn("frecuenciaCardiaca", data["campos"])
         invalid = patient_payload()
         invalid["presionDiastolica"] = invalid["presionSistolica"]
         code, data = request_json(TRIAGE, "/triage/pacientes", "POST", invalid)
@@ -138,6 +141,7 @@ class IntegrationTest(unittest.TestCase):
         cases = (
             ("¿Cuáles son las medidas iniciales ante una crisis hipertensiva?", "PROTO-001", "Medidas iniciales"),
             ("¿Cuándo se administra el primer antibiótico en sepsis?", "PROTO-002", "Acciones iniciales"),
+            ("¿Qué dice el corpus sobre el nifedipino?", "PROTO-001", "Contraindicaciones"),
         )
         for question, protocol, section in cases:
             code, data = request_json(ASSISTANT, "/asistente/consulta", "POST", {"pregunta": question})

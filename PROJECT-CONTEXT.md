@@ -8,7 +8,7 @@ El correo formal confirma que se eval?an arquitectura de microservicios, program
 
 VidaCruz opera 12 salas de urgencias. El ejercicio busca uniformar la clasificación que hoy se hace manualmente, conservar el historial de atención y permitir que el personal médico consulte protocolos internos con respuestas sustentadas en sus fuentes. El alcance es backend, con APIs y eventos. El enunciado no pide frontend ni incorpora un identificador de sede al contrato.
 
-La revisión inicial de `ceiba` encontró un directorio vacío, sin repositorio Git. Los requisitos de software se pueden abordar con el material suministrado, incluidos los ejemplos de triaje y el corpus mínimo. La implementación, las pruebas y la publicación están pendientes. Esta revisión cubre el enunciado completo. El cumplimiento de la solución se acredita ejecutando las verificaciones de este documento y completando los entregables externos.
+Triage y Asistente están implementados y el repositorio se publicó en GitHub. Ambos servicios se verificaron con Docker Compose. El despliegue de Azure y la verificación de la URL pública siguen pendientes. Las propuestas y preguntas de este documento registran el análisis del enunciado. El README y los ADR describen la solución actual.
 
 ## Matriz funcional
 
@@ -90,7 +90,7 @@ La implementación debe incorporar el texto de las siete secciones tal como figu
 
 | Área | Exigencia del enunciado | Decisión de implementación propuesta, pendiente de validar |
 | --- | --- | --- |
-| Servicios | Mínimo dos microservicios Java reactivos, Triage y Asistente Clínico. Diseño interno libre. Descomposición adicional justificada. | Un repositorio con dos aplicaciones desplegables de forma independiente. Java 21 disponible localmente y Maven Wrapper como herramienta de compilación. Fijar y probar el conjunto de versiones antes de implementar. |
+| Servicios | Mínimo dos microservicios Java reactivos, Triage y Asistente Clínico. Diseño interno libre. Descomposición adicional justificada. | Un repositorio con dos aplicaciones desplegables de forma independiente. Java 21 y Maven 3.9 para compilar fuera de contenedores. |
 | Stack y almacenamiento | Spring Boot 3, Spring WebFlux, Project Reactor `Mono`/`Flux` y PostgreSQL mediante R2DBC. Evitar bloqueo en el event loop. | Triage persiste paciente, auditoría y eventos pendientes en PostgreSQL. Redis persistente conserva la proyección de Asistente. Revisar el acceso al LLM y al almacén vectorial para mantener el event loop libre de trabajo bloqueante. |
 | Kafka | Topic `triaje.eventos` con `paciente_registrado`, `paciente_escalado`, `paciente_en_consulta`, `paciente_alta`. Documentar formato. Se evalúan integración reactiva y backpressure. | Mensajes JSON versionados, clave por paciente, ID único de evento, versión del paciente, fecha, tipo, nivel, estado y flag necesarios para proyectar. Propagar correlación. Definir límites de concurrencia y confirmar el consumo después de persistir. |
 | Resiliencia | Circuit breaker Resilience4j alrededor de llamadas al proveedor LLM, con fallback `503` explícito. Triage nunca depende de la disponibilidad del Asistente. | Separar falta de coincidencia de fallo del proveedor. Probar proveedor lento o caído y comprobar que Triage sigue operando. |
@@ -143,20 +143,18 @@ La p. 8 dice que el evaluador no responderá preguntas durante el desarrollo. Co
 
 | Recurso | Situación verificada o pendiente |
 | --- | --- |
-| Código, configuración e infraestructura del proyecto | El directorio estaba vacío antes de la revisión. Se necesita crear los dos servicios, sus pruebas, la documentación y el despliegue. |
-| Java, Git y herramientas locales | Java Temurin 21.0.11, Git y los clientes Docker y Compose responden. Maven, Gradle, Azure CLI y GitHub CLI no se encontraron en `PATH`. Se encontró `kubectl`. El uso de un wrapper es una decisión de implementación. |
-| Motor Docker | `docker info` no se conectó al motor Linux de Docker Desktop. Se necesita un motor disponible para verificar Compose y las integraciones que lo usen. |
-| Proveedor LLM | El proveedor y el modelo quedan a elección. Para verificar la integración real se requiere un proveedor habilitado y su credencial en el entorno. El mock permite comprobar la lógica de aplicación y simular fallos. |
-| GitHub | Se requiere una cuenta u organización con permisos para alojar el repositorio. Si es privado, se necesita la identidad del evaluador para habilitar acceso. |
+| Código, configuración e infraestructura del proyecto | Los servicios, las pruebas, el README y los ADR están implementados. Los manifests de AKS están preparados. Falta desplegar en Azure. |
+| Java, Git y herramientas locales | Se verificó la compilación con Java Temurin 21 y Maven 3.9. Los manifests se revisaron con `kubectl kustomize`. |
+| Motor Docker | Docker Compose levantó PostgreSQL, Kafka, Redis y ambos servicios para las pruebas de integración. |
+| Proveedor LLM | GPT-5.4 mini se verificó con la API de OpenAI. La credencial se configura en el entorno. El proveedor simulado permite reproducir las pruebas sin credenciales. |
+| GitHub | El repositorio [dev-webflux-prueba](https://github.com/senior23enginer-coder/dev-webflux-prueba) es público. |
 | Azure | Se requiere una suscripción o entorno autorizado, permisos acordes al despliegue y recursos habilitados para las imágenes, servicios y exposición de las APIs. No hay entorno de destino ni URL verificados. |
 | Fechas y canal de entrega | El enunciado indica tres días. Quedan por identificar el inicio, el cierre y los datos de entrega que haya comunicado quien organizó la prueba. |
 
-Preguntas para el titular del proyecto, pendientes solo cuando se pase a implementación o entrega:
+Preguntas pendientes para el cierre de la entrega:
 
 1. ¿Qué suscripción o entorno de Azure está autorizado para el despliegue y quién puede habilitar los recursos y permisos necesarios?
-2. ¿En qué cuenta u organización de GitHub se hará la entrega y se prefiere repositorio público o privado? Si es privado, ¿qué usuario del evaluador requiere acceso?
-3. ¿Hay un proveedor LLM ya habilitado para la prueba o se deja la selección al candidato? La credencial se configura por variable de entorno.
-4. ¿Desde cuándo corre el plazo de tres días y por qué canal debe entregarse la URL?
+2. ¿Desde cuándo corre el plazo de tres días y por qué canal debe entregarse la URL?
 
 ## Cierre de aceptación (pp. 7–8)
 

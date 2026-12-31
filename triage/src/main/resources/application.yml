@@ -6,6 +6,9 @@ spring:
   webflux:
     problemdetails:
       enabled: true
+  jackson:
+    deserialization:
+      accept-float-as-int: false
   r2dbc:
     url: ${TRIAGE_DB_URL:r2dbc:postgresql://localhost:5432/triage}
     username: ${POSTGRES_USER:triage}

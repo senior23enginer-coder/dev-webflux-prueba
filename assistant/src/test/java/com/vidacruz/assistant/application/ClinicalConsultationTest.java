@@ -30,6 +30,7 @@ class ClinicalConsultationTest {
     @CsvSource({
             "¿Cuáles son las medidas iniciales ante una crisis hipertensiva?,PROTO-001,Medidas iniciales,Reconfirmar",
             "¿Cuándo se administra el primer antibiótico en sepsis?,PROTO-002,Acciones iniciales,Antibiótico",
+            "¿Qué dice el corpus sobre el nifedipino?,PROTO-001,Contraindicaciones,Nifedipino",
             "¿Qué tratamiento indica el protocolo de deshidratación pediátrica?,PROTO-003,Rehidratación,solución oral"
     })
     void citesCorpusPassages(String question, String protocol, String section, String fragment) {

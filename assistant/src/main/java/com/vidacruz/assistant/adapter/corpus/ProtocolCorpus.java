@@ -20,12 +20,15 @@ public class ProtocolCorpus implements ProtocolIndex {
             "PROTO-001", Set.of("hipertensiva", "hipertensivas", "hipertensivo", "hipertension", "001"),
             "PROTO-002", Set.of("sepsis", "septico", "septica", "qsofa", "002"),
             "PROTO-003", Set.of("deshidratacion", "deshidratado", "deshidratada", "003"));
+    // Specific terms present in the supplied sections can identify evidence without the protocol topic.
+    private static final Set<String> CONTENT_ANCHORS = Set.of(
+            "nifedipino", "encefalopatia", "lactato", "hemocultivos", "cristaloides", "rehidratacion");
     private final List<SectionVector> index;
 
     public ProtocolCorpus(ObjectMapper json) throws IOException {
         try (var entry = new ClassPathResource("protocols.json").getInputStream()) {
-            List<ProtocolSection> secciones = json.readValue(entry, new TypeReference<>() {});
-            this.index = secciones.stream().map(section -> new SectionVector(section,
+            List<ProtocolSection> sections = json.readValue(entry, new TypeReference<>() {});
+            this.index = sections.stream().map(section -> new SectionVector(section,
                     TOPICS.getOrDefault(section.protocol(), tokenize(section.title())),
                     tokenize(section.section() + " " + section.terms() + " " + section.text()))).toList();
         }
@@ -34,7 +37,9 @@ public class ProtocolCorpus implements ProtocolIndex {
     @Override
     public List<ProtocolSection> retrieve(String question) {
         Set<String> query = tokenize(question);
-        return index.stream().filter(vector -> overlap(query, vector.topic()) > 0)
+        Set<String> anchors = query.stream().filter(CONTENT_ANCHORS::contains).collect(Collectors.toUnmodifiableSet());
+        return index.stream().filter(vector -> overlap(query, vector.topic()) > 0
+                        || overlap(anchors, vector.content()) > 0)
                 .map(vector -> new SearchResult(vector.section(), similarity(query, vector)))
                 .sorted(Comparator.comparingDouble(SearchResult::score).reversed())
                 .limit(4).map(SearchResult::section).toList();
@@ -53,7 +58,7 @@ public class ProtocolCorpus implements ProtocolIndex {
         String normalized = Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
                 .replaceAll("\\p{M}+", "");
         return Arrays.stream(normalized.split("[^a-z0-9]+"))
-                .filter(palabra -> palabra.length() >= 3 && !STOP_WORDS.contains(palabra))
+                .filter(word -> word.length() >= 3 && !STOP_WORDS.contains(word))
                 .collect(Collectors.toUnmodifiableSet());
     }
 
