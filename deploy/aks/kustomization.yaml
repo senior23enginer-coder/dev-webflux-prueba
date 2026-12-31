@@ -4,4 +4,4 @@ namespace: vidacruz
 resources:
   - namespace.yaml
   - triage.yaml
-  - asistente.yaml
+  - assistant.yaml

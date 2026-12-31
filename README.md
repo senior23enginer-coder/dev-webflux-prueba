@@ -1,6 +1,6 @@
 # VidaCruz · Triage y Asistente Clínico
 
-Prueba técnica Senior / Arquitecto WebFlux. El backend registra y clasifica pacientes, vigila el SLA de atención, alerta al equipo médico y permite consultar el corpus del enunciado. La [matriz de requisitos y aceptación](CONTEXTO-PRUEBA-WEBFLUX.md) recoge el PDF y el correo formal de la prueba.
+Prueba técnica Senior / Arquitecto WebFlux. El backend registra y clasifica pacientes, vigila el SLA de atención, alerta al equipo médico y permite consultar el corpus del enunciado. La [matriz de requisitos y aceptación](PROJECT-CONTEXT.md) recoge el PDF y el correo formal de la prueba.
 
 ## Ejecución local
 
@@ -16,7 +16,7 @@ El comando levanta PostgreSQL, Kafka, Redis y ambos servicios. Triage se publica
 
 ## Arquitectura
 
-El repositorio Maven contiene dos aplicaciones desplegables, `triage/` y `asistente/`. El enunciado delega el diseño interno. Cada servicio organiza el código por puertos y adaptadores:
+El repositorio Maven contiene dos aplicaciones desplegables, `triage/` y `assistant/`. El enunciado delega el diseño interno. Cada servicio organiza el código por puertos y adaptadores:
 
 | Paquete | Responsabilidad |
 | --- | --- |
@@ -24,7 +24,7 @@ El repositorio Maven contiene dos aplicaciones desplegables, `triage/` y `asiste
 | `application` | Casos de uso y puertos que definen las operaciones requeridas por el núcleo. Los errores se expresan sin códigos HTTP. |
 | `adapter` | HTTP, tareas periódicas y Kafka como entradas. R2DBC, Kafka productor, Redis, el índice del corpus y Spring AI como salidas, según el servicio. |
 
-Las clases de arranque ensamblan los puertos con Spring. El reporte SQL vive en el adaptador de PostgreSQL y la selección de GPT se interpreta en el adaptador del LLM antes de construir una respuesta clínica. `comun/` contiene el contrato de eventos y los controles HTTP compartidos. `tests/` verifica la integración, `docs/adr/` recoge las decisiones y `deploy/aks/` contiene los manifests.
+Las clases de arranque ensamblan los puertos con Spring. El reporte SQL vive en el adaptador de PostgreSQL y la selección de GPT se interpreta en el adaptador del LLM antes de construir una respuesta clínica. `shared/` contiene el contrato de eventos y los controles HTTP compartidos. `tests/` verifica la integración, `docs/adr/` recoge las decisiones y `deploy/aks/` contiene los manifests.
 
 Los identificadores Java y el Javadoc están en inglés. Las rutas, los campos JSON y los valores públicos de estado y clasificación conservan la nomenclatura del enunciado.
 
@@ -76,7 +76,7 @@ mvn verify
 Las pruebas unitarias cubren los casos E1–E6, límites, precedencia, las combinaciones de estados, citas para los tres protocolos, falta de coincidencia, rechazo de respuestas inválidas y circuito abierto. Para integración, levanta Compose en modo simulado con un entorno local de pruebas, exporta la misma `APP_API_KEY` y ejecuta:
 
 ```sh
-python tests/integracion.py
+python tests/integration.py
 ```
 
 La prueba de alerta y reconexión requiere `SLA_CRITICO=1` en Compose y `PROBAR_SLA=1` al ejecutar el script. Usa un entorno sin tráfico paralelo, dado que algunas aserciones comparan la proyección antes y después de registrar los pacientes ficticios. La integración llama a ambos servicios y utiliza PostgreSQL, Kafka y Redis reales.
@@ -84,8 +84,8 @@ La prueba de alerta y reconexión requiere `SLA_CRITICO=1` en Compose y `PROBAR_
 ## Operación y decisiones
 
 - Probes en `/actuator/health/liveness` y `/actuator/health/readiness`. Micrometer publica `triage.clasificaciones` por nivel, `triage.escalamientos` y `asistente.llm.latencia` en `/actuator/metrics`. Los logs JSON correlacionan peticiones y eventos con `X-Correlation-Id`.
-- [ADR 001 · Flujo Kafka y consistencia](docs/adr/001-flujo-kafka.md)
+- [ADR 001 · Flujo Kafka y consistencia](docs/adr/001-kafka-event-flow.md)
 - [ADR 002 · Recuperación verificable y modo degradado](docs/adr/002-rag.md)
-- [ADR 003 · Alertas con SSE](docs/adr/003-alertas.md)
+- [ADR 003 · Alertas con SSE](docs/adr/003-escalation-alerts.md)
 
 El despliegue en Azure y la URL pública de las APIs forman parte de la entrega final. El repositorio incluye la [base de Kubernetes para AKS](deploy/aks/README.md) y los pasos para configurar el entorno.

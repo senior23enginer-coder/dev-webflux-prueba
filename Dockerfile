@@ -3,11 +3,11 @@ ARG RUNTIME_IMAGE=eclipse-temurin:21-jre
 FROM ${BUILD_IMAGE} AS build
 WORKDIR /src
 COPY pom.xml .
-COPY comun comun
+COPY shared shared
 COPY triage triage
-COPY asistente asistente
-ARG SERVICIO
-RUN mvn -B -ntp -pl "$SERVICIO" -am package -Dmaven.test.skip=true && cp "$SERVICIO"/target/*.jar /app.jar
+COPY assistant assistant
+ARG SERVICE
+RUN mvn -B -ntp -pl "$SERVICE" -am package -Dmaven.test.skip=true && cp "$SERVICE"/target/*.jar /app.jar
 
 FROM ${RUNTIME_IMAGE}
 WORKDIR /app

@@ -23,7 +23,7 @@ public class ProtocolCorpus implements ProtocolIndex {
     private final List<SectionVector> index;
 
     public ProtocolCorpus(ObjectMapper json) throws IOException {
-        try (var entry = new ClassPathResource("protocolos.json").getInputStream()) {
+        try (var entry = new ClassPathResource("protocols.json").getInputStream()) {
             List<ProtocolSection> secciones = json.readValue(entry, new TypeReference<>() {});
             this.index = secciones.stream().map(section -> new SectionVector(section,
                     TOPICS.getOrDefault(section.protocol(), tokenize(section.title())),

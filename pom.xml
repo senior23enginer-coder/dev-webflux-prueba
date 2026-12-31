@@ -12,9 +12,9 @@
     <version>0.1.0-SNAPSHOT</version>
     <packaging>pom</packaging>
     <modules>
-        <module>comun</module>
+        <module>shared</module>
         <module>triage</module>
-        <module>asistente</module>
+        <module>assistant</module>
     </modules>
     <properties>
         <java.version>21</java.version>

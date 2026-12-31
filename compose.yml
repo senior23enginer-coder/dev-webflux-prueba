@@ -59,7 +59,7 @@ services:
     build:
       context: .
       args:
-        SERVICIO: triage
+        SERVICE: triage
         BUILD_IMAGE: ${BUILD_IMAGE:-maven:3.9.11-eclipse-temurin-21}
         RUNTIME_IMAGE: ${RUNTIME_IMAGE:-eclipse-temurin:21-jre}
     environment:
@@ -87,11 +87,11 @@ services:
       kafka:
         condition: service_healthy
 
-  asistente:
+  assistant:
     build:
       context: .
       args:
-        SERVICIO: asistente
+        SERVICE: assistant
         BUILD_IMAGE: ${BUILD_IMAGE:-maven:3.9.11-eclipse-temurin-21}
         RUNTIME_IMAGE: ${RUNTIME_IMAGE:-eclipse-temurin:21-jre}
     environment:

@@ -1,29 +1,29 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: asistente
+  name: assistant
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app: asistente
+      app: assistant
   template:
     metadata:
       labels:
-        app: asistente
+        app: assistant
     spec:
       automountServiceAccountToken: false
       containers:
-        - name: asistente
-          image: vidacruz-asistente:local
+        - name: assistant
+          image: vidacruz-assistant:local
           ports:
             - name: http
               containerPort: 8082
           envFrom:
             - configMapRef:
-                name: asistente-config
+                name: assistant-config
             - secretRef:
-                name: asistente-secret
+                name: assistant-secret
           resources:
             requests:
               cpu: 100m
@@ -53,10 +53,10 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: asistente
+  name: assistant
 spec:
   selector:
-    app: asistente
+    app: assistant
   ports:
     - name: http
       port: 8082

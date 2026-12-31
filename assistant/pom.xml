@@ -1,9 +1,9 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0">
     <modelVersion>4.0.0</modelVersion>
     <parent><groupId>com.vidacruz</groupId><artifactId>urgencias</artifactId><version>0.1.0-SNAPSHOT</version></parent>
-    <artifactId>asistente</artifactId>
+    <artifactId>assistant</artifactId>
     <dependencies>
-        <dependency><groupId>com.vidacruz</groupId><artifactId>comun</artifactId><version>${project.version}</version></dependency>
+        <dependency><groupId>com.vidacruz</groupId><artifactId>shared</artifactId><version>${project.version}</version></dependency>
         <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-data-redis-reactive</artifactId></dependency>
         <dependency><groupId>org.springframework.kafka</groupId><artifactId>spring-kafka</artifactId></dependency>
         <dependency><groupId>org.springframework.ai</groupId><artifactId>spring-ai-starter-model-openai</artifactId></dependency>

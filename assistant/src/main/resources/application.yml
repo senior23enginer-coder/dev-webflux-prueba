@@ -2,7 +2,7 @@ server:
   port: 8082
 spring:
   application:
-    name: asistente
+    name: assistant
   autoconfigure:
     exclude:
       - org.springframework.ai.model.openai.autoconfigure.OpenAiImageAutoConfiguration
