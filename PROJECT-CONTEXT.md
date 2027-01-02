@@ -88,21 +88,21 @@ La implementación debe incorporar el texto de las siete secciones tal como figu
 
 ## Tecnología y requisitos técnicos (pp. 1, 6–8)
 
-| Área | Exigencia del enunciado | Decisión de implementación propuesta, pendiente de validar |
+| Área | Exigencia del enunciado | Implementación actual |
 | --- | --- | --- |
 | Servicios | Mínimo dos microservicios Java reactivos, Triage y Asistente Clínico. Diseño interno libre. Descomposición adicional justificada. | Un repositorio con dos aplicaciones desplegables de forma independiente. Java 21 y Maven 3.9 para compilar fuera de contenedores. |
 | Stack y almacenamiento | Spring Boot 3, Spring WebFlux, Project Reactor `Mono`/`Flux` y PostgreSQL mediante R2DBC. Evitar bloqueo en el event loop. | Triage persiste paciente, auditoría y eventos pendientes en PostgreSQL. Redis persistente conserva la proyección de Asistente. Revisar el acceso al LLM y al almacén vectorial para mantener el event loop libre de trabajo bloqueante. |
 | Kafka | Topic `triaje.eventos` con `paciente_registrado`, `paciente_escalado`, `paciente_en_consulta`, `paciente_alta`. Documentar formato. Se evalúan integración reactiva y backpressure. | Mensajes JSON versionados, clave por paciente, ID único de evento, versión del paciente, fecha, tipo, nivel, estado y flag necesarios para proyectar. Propagar correlación. Definir límites de concurrencia y confirmar el consumo después de persistir. |
 | Resiliencia | Circuit breaker Resilience4j alrededor de llamadas al proveedor LLM, con fallback `503` explícito. Triage nunca depende de la disponibilidad del Asistente. | Separar falta de coincidencia de fallo del proveedor. Probar proveedor lento o caído y comprobar que Triage sigue operando. |
-| RAG | Spring AI o LangChain4j. Vector store a elección y justificado en ADR. Se permiten proveedor y API key a elección. | Evaluar Spring AI con índice en memoria de las siete secciones. Mantener metadatos de origen. El modelo propone pasajes y la aplicación comprueba que cada pasaje devuelto existe en la sección recuperada antes de construir la respuesta. Evaluar relevancia con las consultas de referencia y aislar el proveedor para pruebas. |
+| RAG | Spring AI o LangChain4j. Vector store a elección y justificado en ADR. Se permiten proveedor y API key a elección. | Spring AI y GPT seleccionan secciones de un índice en memoria. La aplicación devuelve el texto y la cita del corpus. El proveedor se puede simular en pruebas. |
 | Observabilidad | Probes de health y readiness, logs estructurados con correlación y Micrometer con conteos por nivel, escalamientos y latencia del LLM. OpenTelemetry es bonus. | Actuator y Micrometer. Correlación desde HTTP a Kafka y consumidores. Verificar los tres tipos de métricas y evitar que los logs incluyan datos clínicos o secretos. |
 | Seguridad | Autenticación en endpoints con JWT o API key, documentada. Validación de entradas. Ninguna credencial hardcodeada. API key del LLM por variable de entorno y fuera de Git. | API key entregada mediante configuración externa. Documentar cómo acceder a las APIs y cómo operan las probes de Kubernetes. |
-| Pruebas | Pruebas unitarias y de integración. LLM mockeable. Cobertura mínima de E1–E6, transiciones válidas e inválidas, idempotencia, citas RAG y caso sin coincidencia ni alucinación. Testcontainers o equivalente para PostgreSQL y Kafka es recomendado. | Añadir integración para reporte SQL, proyección Redis, alerta, autenticación y modo degradado, con infraestructura local reproducible. |
-| Local | Docker Compose debe levantar en un comando PostgreSQL, Kafka o equivalente, Redis y los dos servicios. | Usar Kafka y `docker compose up --build` tras suministrar la configuración externa documentada. Verificar arranque desde un checkout limpio con los prerrequisitos instalados. |
-| Azure | Manifests `Deployment`, `Service` y probes. Destino AKS o Azure Container Apps. URL desplegada con las APIs accesibles y manifests o IaC utilizados. | AKS como propuesta de destino para probar los mismos manifests Kubernetes. El entorno, el registro de imágenes y los servicios de datos dependen de los recursos que se habiliten. |
-| Documentación | Mínimo dos ADR, incluido el que justifica el almacén vectorial, README con diagrama y decisiones justificadas. RF-06 se documenta en README o ADR. | Documentar integración y consistencia de eventos, selección del almacén vectorial y canal de alertas. |
+| Pruebas | Pruebas unitarias y de integración. LLM mockeable. Cobertura mínima de E1–E6, transiciones válidas e inválidas, idempotencia, citas RAG y caso sin coincidencia ni alucinación. Testcontainers o equivalente para PostgreSQL y Kafka es recomendado. | Pruebas de Maven y de integración contra Docker Compose. El HTTP `503` se prueba con un proveedor simulado que falla. |
+| Local | Docker Compose debe levantar en un comando PostgreSQL, Kafka o equivalente, Redis y los dos servicios. | `docker compose up -d --build --wait` después de suministrar la configuración documentada en el README. |
+| Azure | Manifests `Deployment`, `Service` y probes. Destino AKS o Azure Container Apps. URL desplegada con las APIs accesibles y manifests o IaC utilizados. | Manifests para AKS verificados con `kubectl kustomize`. El despliegue real y la URL pública quedan pendientes. |
+| Documentación | Mínimo dos ADR, incluido el que justifica el almacén vectorial, README con diagrama y decisiones justificadas. RF-06 se documenta en README o ADR. | README con diagrama y tres ADR sobre Kafka y consistencia, recuperación del corpus y alertas SSE. |
 
-## Diseño propuesto y puntos por comprobar
+## Diseño implementado
 
 ```mermaid
 flowchart LR
@@ -114,30 +114,29 @@ flowchart LR
     Asistente --> Redis["Redis · estado de urgencias"]
     Asistente --> Corpus["Índice · protocolos del enunciado"]
     Asistente -->|"Resilience4j"| LLM["Proveedor LLM"]
-    Triage -->|"SSE propuesto para RF-06"| Medicos["Cliente autenticado del equipo médico"]
+    Triage -->|"SSE para RF-06"| Medicos["Cliente autenticado del equipo médico"]
 ```
 
-- **Triage y consistencia.** Se propone persistir el cambio clínico, la auditoría y el evento pendiente en una misma transacción (patrón outbox). El escalamiento debe revalidar de forma atómica estado, flag y vencimiento al escribir. El publicador reutilizaría el mismo ID ante reintentos de transporte. La proyección debe tolerar redelivery y respetar la versión del paciente. La aceptación distingue un segundo intento de escalar, que no crea otro evento ni auditoría, de la reentrega de un evento ya existente. Probar el reinicio del publicador y del consumidor.
-- **Proyección.** Conservar estado y versión por paciente. Aplicar en una operación indivisible el cambio que actualiza la proyección y los conteos si se materializan. Para reconstruir tras perder Redis, definir y probar cómo se vuelven a consumir los eventos retenidos y qué retención se requiere. Verificar que consulta y alta directa tienen el efecto correcto.
-- **Reporte.** Propuesta de SQL: agrupar por hora del registro, seleccionar la primera entrada a consulta con `ROW_NUMBER() OVER` o equivalente, y calcular los conteos por nivel con agregados filtrados y el p95 con `percentile_cont`. Los pacientes sin entrada a consulta cuentan como registros y tienen espera desconocida. La selección de cohorte, la ventana temporal y la representación de valores vacíos deben quedar documentadas y cubiertas por pruebas.
-- **Alertas.** Propuesta para RF-06: flujo autenticado de Server-Sent Events (SSE) que un cliente del equipo médico pueda consumir, con ID de alerta estable y capacidad de recuperar alertas tras reconexión dentro de la ventana de retención que se defina. El mensaje llevaría ID del evento, ID de paciente, nivel y hora de escalamiento. Se puede demostrar desde un cliente HTTP sin frontend ni proveedor externo de mensajería. La premisa que debe quedar en el ADR es que el equipo dispone de un cliente suscrito. Quedan por verificar recuperación tras desconexión, acceso y ausencia de alertas duplicadas.
-- **RAG.** La cita por sí sola puede ser válida y no respaldar una afirmación. La propuesta limita el contenido clínico devuelto a pasajes comprobables del corpus y usa recuperación por sección. Se debe probar relevancia, cita y fidelidad por separado, además del aviso sin coincidencia y el `503`. El texto fuente proviene del enunciado.
+- **Triage y proyección.** El cambio clínico y su auditoría, que actúa como outbox, se escriben en la misma transacción. Redis aplica el evento por versión y actualiza los conteos de forma atómica. [ADR 001](docs/adr/001-kafka-event-flow.md)
+- **Reporte.** PostgreSQL selecciona la primera entrada a consulta con `ROW_NUMBER() OVER`, calcula los conteos con agregados filtrados y el p95 con `percentile_cont`. Los pacientes sin consulta cuentan como registros y no aportan espera. [README](README.md)
+- **Alertas.** SSE autenticado permite al cliente suscrito retomar el historial con el cursor de su último evento. El comportamiento se prueba desde un cliente HTTP. [ADR 003](docs/adr/003-escalation-alerts.md)
+- **RAG.** GPT selecciona secciones recuperadas. La aplicación construye la respuesta con los pasajes y las referencias del corpus suministrado. [ADR 002](docs/adr/002-rag.md)
 
 ## Preguntas y decisiones que el PDF deja abiertas
 
-La p. 8 dice que el evaluador no responderá preguntas durante el desarrollo. Conviene registrar las siguientes cuestiones como decisiones explícitas del proyecto. Las interpretaciones indicadas aquí son propuestas para revisar, salvo las respaldadas directamente por un ejemplo.
+La p. 8 dice que el evaluador no responderá preguntas durante el desarrollo. Esta tabla registra las decisiones aplicadas donde el enunciado dejaba detalles abiertos.
 
-| Pregunta | Evidencia o decisión necesaria |
+| Pregunta | Decisión aplicada |
 | --- | --- |
-| ¿Cómo se aplica el orden entre niveles 4 y 5? | Aplicar la especialización administrativa al caso residual, avalada por E4 y E5. Verificar que una queja administrativa no modifica los niveles 1–3. |
-| ¿Qué normalización admite la queja administrativa? | E5 demuestra la necesidad de aceptar diferencias de mayúsculas. Queda por fijar si se recortan espacios y si se aceptan diferencias de acentos o variantes. El PDF enumera cinco valores y no define sinónimos. |
-| ¿La evaluación incluye el instante exacto de vencimiento? ¿Un cambio de configuración afecta pacientes existentes? | El texto usa «superó» y también define un tiempo máximo. Probar el caso exacto y documentar la comparación elegida. Definir si el SLA se fija al registrar o si se recalcula con la configuración vigente. |
-| ¿Qué representa el tiempo en el estado y cómo se auditan registro y flag? | Definir campo y unidad del tiempo. Propuesta: medir a partir del último cambio de estado clínico y conservar la marca por separado. Definir cómo representar el estado previo del registro y ambos estados al cambiar solo el flag. |
-| ¿Qué límites, zona y tratamiento de vacíos tiene RF-05? | Propuesta para documentar: rango semiabierto `[desde, hasta)` por fecha de registro, agrupación UTC, primera consulta aunque sea posterior al rango y esperas calculadas solo sobre pacientes con consulta. Definir horas vacías, `null` cuando no hay esperas, precisión y p95 continuo antes de fijar el contrato de salida. |
-| ¿Cómo se trata el contexto de las 12 salas? | El PDF no aporta catálogo de sedes ni campos o filtros por sede. La lectura directa de los endpoints es una vista general. Documentarlo antes de introducir segmentación o modificar contratos. |
-| ¿Qué forma tienen los contratos HTTP donde el PDF prescribe solo parte de la respuesta? | Fijar nombres JSON definitivos, tipos, granularidad de los campos, reglas para nulos o texto vacío, códigos de éxito, respuesta para ID inexistente y esquema de errores. Preservar `400`, `409` y `503` en los casos que sí los exigen. Definir cómo se representan los niveles sin pacientes. |
-| ¿Qué evidencia se considera suficientemente relevante para el RAG? | Definir selección y umbral con datos de prueba, comprobación de citas y conducta frente a una salida inválida del LLM. La ausencia de evidencia debe devolver solo el aviso. Documentar el envoltorio JSON y la lista de fuentes vacía para ese caso. |
-| ¿Cómo se entrega y valida la alerta al equipo médico? | RF-06 delega la decisión. Definir canal, destino o suscripción, acceso, contenido, reintentos, recuperación y demostración. SSE es la propuesta de este análisis. |
+| ¿Cómo se aplica el orden entre niveles 4 y 5? | El nivel 5 especializa el caso residual, como muestran E4 y E5. Una queja administrativa conserva la gravedad si ya corresponde a los niveles 1–3. |
+| ¿Qué normalización admite la queja administrativa? | Se recortan espacios exteriores y se comparan los cinco valores sin distinguir mayúsculas, conservando los acentos. |
+| ¿La evaluación incluye el instante exacto de vencimiento? ¿Un cambio de configuración afecta pacientes existentes? | Se escala cuando el tiempo supera la fecha límite. El SLA queda fijado al registrar. |
+| ¿Qué representa el tiempo en el estado y cómo se auditan registro y flag? | Se devuelve en segundos desde el último cambio de estado clínico. El registro tiene estado previo nulo. Cuando solo cambia el flag, se conserva el mismo estado clínico antes y después. |
+| ¿Qué límites, zona y tratamiento de vacíos tiene RF-05? | Rango `[desde, hasta)` por registro, horas UTC y p95 continuo. La primera consulta puede ser posterior al rango. Las horas con registros pero sin consultas tienen espera `null`. |
+| ¿Cómo se trata el contexto de las 12 salas? | Los endpoints ofrecen una vista general. El PDF no aporta catálogo de sedes ni campos o filtros por sede. |
+| ¿Qué forma tienen los contratos HTTP donde el PDF prescribe solo parte de la respuesta? | El [README](README.md#apis-y-decisiones-de-contrato) documenta los nombres JSON y los códigos de respuesta. La proyección devuelve los cinco niveles, incluidos los que tienen conteo cero. |
+| ¿Qué evidencia se considera suficientemente relevante para el RAG? | El índice considera temas y términos específicos del corpus. El selector puede abstenerse y la aplicación valida que su selección corresponda a secciones recuperadas. La respuesta sin evidencia contiene el aviso y una lista de fuentes vacía. [ADR 002](docs/adr/002-rag.md) |
+| ¿Cómo se entrega y valida la alerta al equipo médico? | RF-06 delega el canal. Se eligió SSE autenticado que permite retomar desde el último evento. La prueba usa un cliente HTTP. [ADR 003](docs/adr/003-escalation-alerts.md) |
 
 ## Recursos y dependencias para completar la entrega
 
@@ -167,3 +166,13 @@ Preguntas pendientes para el cierre de la entrega:
 | 5. Mínimo dos ADR | Verificar que incluyen la justificación del vector store y las demás decisiones elegidas. Confirmar que la decisión y los supuestos de RF-06 constan en README o ADR. |
 
 La evaluación incluye además diseño de microservicios, manejo de errores, seguridad, comprensión reactiva y backpressure, calidad del SQL, anti-alucinación, observabilidad, cobertura y autonomía. El criterio de cierre es aportar la evidencia de cada fila funcional y técnica, y comprobar los cinco entregables.
+
+### Última verificación local
+
+| Alcance | Resultado |
+| --- | --- |
+| Maven | 31 pruebas aprobadas. Incluyen E1–E6, transiciones, citas y el HTTP `503` ante fallo simulado del proveedor. |
+| Docker Compose | 4 pruebas de integración aprobadas con GPT real. Los casos cubren validación, estados, proyección Redis, reporte, escalamiento, alertas SSE y citas o abstención. |
+| Reconstrucción de la vista | En un entorno temporal, el Asistente reconstruyó el conteo desde Kafka con Redis vacío, un grupo nuevo y Triage detenido. |
+| Observabilidad y corpus | Se verificaron las sondas de Compose y las tres métricas requeridas. Las siete secciones del corpus corresponden a los tres protocolos del PDF. |
+| Kubernetes y Azure | Kustomize generó los dos Deployments, los dos Services y sus sondas. El despliegue en Azure y la URL pública están pendientes. |

@@ -73,13 +73,20 @@ Invoke-RestMethod http://localhost:8082/asistente/consulta -Method Post -Headers
 mvn verify
 ```
 
-Las pruebas unitarias cubren los casos E1–E6, límites, precedencia, las combinaciones de estados, citas para los tres protocolos, falta de coincidencia, rechazo de respuestas inválidas y circuito abierto. Para integración, levanta Compose en modo simulado con un entorno local de pruebas, exporta la misma `APP_API_KEY` y ejecuta:
+Las pruebas de Maven cubren los casos E1–E6, límites, precedencia, las combinaciones de estados, citas para los tres protocolos, falta de coincidencia, rechazo de respuestas inválidas y circuito abierto.
 
-```sh
+Para correr toda la suite de integración en PowerShell, usa un entorno local de pruebas. Exporta en la terminal la misma `APP_API_KEY` configurada en `.env` y ejecuta:
+
+```powershell
+$env:APP_LLM_MODO = 'simulado'
+$env:SPRING_AI_MODEL_CHAT = 'none'
+$env:SLA_CRITICO = '1'
+$env:PROBAR_SLA = '1'
+docker compose up -d --build --wait
 python tests/integration.py
 ```
 
-La prueba de alerta y reconexión requiere `SLA_CRITICO=1` en Compose y `PROBAR_SLA=1` al ejecutar el script. Usa un entorno sin tráfico paralelo, dado que algunas aserciones comparan la proyección antes y después de registrar los pacientes ficticios. La integración llama a ambos servicios y utiliza PostgreSQL, Kafka y Redis reales.
+La configuración reduce temporalmente el SLA crítico de los pacientes nuevos a un minuto y habilita la prueba de alerta y reconexión. Usa un entorno sin tráfico paralelo, dado que algunas aserciones comparan la proyección antes y después de registrar pacientes ficticios. La integración usa PostgreSQL, Kafka y Redis reales. Para volver a la configuración de uso, ejecuta el comando de arranque en una nueva terminal con los valores de `.env`.
 
 ## Operación y decisiones
 
