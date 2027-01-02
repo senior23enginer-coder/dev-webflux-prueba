@@ -8,7 +8,7 @@ El correo formal confirma que se eval?an arquitectura de microservicios, program
 
 VidaCruz opera 12 salas de urgencias. El ejercicio busca uniformar la clasificación que hoy se hace manualmente, conservar el historial de atención y permitir que el personal médico consulte protocolos internos con respuestas sustentadas en sus fuentes. El alcance es backend, con APIs y eventos. El enunciado no pide frontend ni incorpora un identificador de sede al contrato.
 
-Triage y Asistente están implementados y el repositorio se publicó en GitHub. Ambos servicios se verificaron con Docker Compose. El despliegue de Azure y la verificación de la URL pública siguen pendientes. Las propuestas y preguntas de este documento registran el análisis del enunciado. El README y los ADR describen la solución actual.
+Triage y Asistente están implementados y se verificaron con Docker Compose. Los dos servicios tienen un entorno de demostración en AKS con HTTPS. El README enlaza la URL pública y describe el modo del Asistente desplegado. Las propuestas y preguntas de este documento registran el análisis del enunciado.
 
 ## Matriz funcional
 
@@ -99,7 +99,7 @@ La implementación debe incorporar el texto de las siete secciones tal como figu
 | Seguridad | Autenticación en endpoints con JWT o API key, documentada. Validación de entradas. Ninguna credencial hardcodeada. API key del LLM por variable de entorno y fuera de Git. | API key entregada mediante configuración externa. Documentar cómo acceder a las APIs y cómo operan las probes de Kubernetes. |
 | Pruebas | Pruebas unitarias y de integración. LLM mockeable. Cobertura mínima de E1–E6, transiciones válidas e inválidas, idempotencia, citas RAG y caso sin coincidencia ni alucinación. Testcontainers o equivalente para PostgreSQL y Kafka es recomendado. | Pruebas de Maven y de integración contra Docker Compose. El HTTP `503` se prueba con un proveedor simulado que falla. |
 | Local | Docker Compose debe levantar en un comando PostgreSQL, Kafka o equivalente, Redis y los dos servicios. | `docker compose up -d --build --wait` después de suministrar la configuración documentada en el README. |
-| Azure | Manifests `Deployment`, `Service` y probes. Destino AKS o Azure Container Apps. URL desplegada con las APIs accesibles y manifests o IaC utilizados. | Manifests para AKS verificados con `kubectl kustomize`. El despliegue real y la URL pública quedan pendientes. |
+| Azure | Manifests `Deployment`, `Service` y probes. Destino AKS o Azure Container Apps. URL desplegada con las APIs accesibles y manifests o IaC utilizados. | Los dos Deployments están activos en AKS. El README identifica la URL pública y `deploy/aks/` contiene los manifests. |
 | Documentación | Mínimo dos ADR, incluido el que justifica el almacén vectorial, README con diagrama y decisiones justificadas. RF-06 se documenta en README o ADR. | README con diagrama y tres ADR sobre Kafka y consistencia, recuperación del corpus y alertas SSE. |
 
 ## Diseño implementado
@@ -142,12 +142,12 @@ La p. 8 dice que el evaluador no responderá preguntas durante el desarrollo. Es
 
 | Recurso | Situación verificada o pendiente |
 | --- | --- |
-| Código, configuración e infraestructura del proyecto | Los servicios, las pruebas, el README y los ADR están implementados. Los manifests de AKS están preparados. Falta desplegar en Azure. |
+| Código, configuración e infraestructura del proyecto | Los servicios, las pruebas, el README y los ADR están implementados. Los manifests de AKS incluyen los servicios y sus dependencias de demostración. |
 | Java, Git y herramientas locales | Se verificó la compilación con Java Temurin 21 y Maven 3.9. Los manifests se revisaron con `kubectl kustomize`. |
 | Motor Docker | Docker Compose levantó PostgreSQL, Kafka, Redis y ambos servicios para las pruebas de integración. |
 | Proveedor LLM | GPT-5.4 mini se verificó con la API de OpenAI. La credencial se configura en el entorno. El proveedor simulado permite reproducir las pruebas sin credenciales. |
 | GitHub | El repositorio [dev-webflux-prueba](https://github.com/senior23enginer-coder/dev-webflux-prueba) es público. |
-| Azure | Se requiere una suscripción o entorno autorizado, permisos acordes al despliegue y recursos habilitados para las imágenes, servicios y exposición de las APIs. No hay entorno de destino ni URL verificados. |
+| Azure | La demostración usa AKS en East US 2, Azure Container Registry y un gateway HTTPS. Los detalles de acceso al entorno están en el README. |
 | Fechas y canal de entrega | El enunciado indica tres días. Quedan por identificar el inicio, el cierre y los datos de entrega que haya comunicado quien organizó la prueba. |
 
 Preguntas pendientes para el cierre de la entrega:
@@ -175,4 +175,4 @@ La evaluación incluye además diseño de microservicios, manejo de errores, seg
 | Docker Compose | 4 pruebas de integración aprobadas con GPT real. Los casos cubren validación, estados, proyección Redis, reporte, escalamiento, alertas SSE y citas o abstención. |
 | Reconstrucción de la vista | En un entorno temporal, el Asistente reconstruyó el conteo desde Kafka con Redis vacío, un grupo nuevo y Triage detenido. |
 | Observabilidad y corpus | Se verificaron las sondas de Compose y las tres métricas requeridas. Las siete secciones del corpus corresponden a los tres protocolos del PDF. |
-| Kubernetes y Azure | Kustomize generó los dos Deployments, los dos Services y sus sondas. El despliegue en Azure y la URL pública están pendientes. |
+| Kubernetes y Azure | AKS completó el rollout de Triage y Asistente. Kafka tiene tres particiones en `triaje.eventos` y la URL pública comprueba la autenticación en HTTPS. |

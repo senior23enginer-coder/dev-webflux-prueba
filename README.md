@@ -159,4 +159,8 @@ La configuración reduce temporalmente el SLA crítico de los pacientes nuevos a
 - [ADR 002 · Recuperación verificable y modo degradado](docs/adr/002-rag.md)
 - [ADR 003 · Alertas con SSE](docs/adr/003-escalation-alerts.md)
 
-El despliegue en Azure y la URL pública de las APIs forman parte de la entrega final. El repositorio incluye la [base de Kubernetes para AKS](deploy/aks/README.md) y los pasos para configurar el entorno.
+## Demostración en Azure
+
+Triage y Asistente comparten la URL base [https://vidacruzdemod613dd3e8.eastus2.cloudapp.azure.com](https://vidacruzdemod613dd3e8.eastus2.cloudapp.azure.com). Usa los prefijos `/triage` y `/asistente` de los ejemplos y suministra la clave del entorno en `X-API-Key`. Solicita la clave por el canal de entrega y utiliza exclusivamente datos sintéticos para probar.
+
+La demostración corre en AKS con PostgreSQL, Kafka y Redis persistentes y un gateway HTTPS. El Asistente usa el modo simulado mientras el entorno carezca de una clave de OpenAI del proyecto. Los [manifests y pasos de despliegue](deploy/aks/README.md) incluyen la configuración del workflow de GitHub Actions.

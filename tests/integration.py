@@ -69,7 +69,6 @@ class IntegrationTest(unittest.TestCase):
 
     def test_flow_audit_report_and_projection(self):
         active_count = projection()["NO_URGENTE"]
-        started_at = datetime.now(timezone.utc)
         registered = self.register()
         path = f"/triage/pacientes/{registered['id']}"
         self.assertEqual(registered["nivel"], "NO_URGENTE")
@@ -106,9 +105,10 @@ class IntegrationTest(unittest.TestCase):
         self.assertIsNone(buckets[0]["esperaPromedioMinutos"])
         self.assertIsNone(buckets[0]["esperaP95Minutos"])
 
+        registration_time = datetime.fromisoformat(registered["fechaRegistro"])
         query = urlencode({
-            "desde": (started_at - timedelta(seconds=1)).isoformat(),
-            "hasta": (datetime.now(timezone.utc) + timedelta(seconds=1)).isoformat(),
+            "desde": (registration_time - timedelta(milliseconds=1)).isoformat(),
+            "hasta": (direct_registration_time + timedelta(milliseconds=1)).isoformat(),
         })
         code, rows = request_json(TRIAGE, "/triage/reportes/operacion?" + query)
         self.assertEqual(code, 200)
