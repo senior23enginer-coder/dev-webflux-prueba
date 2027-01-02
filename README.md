@@ -69,6 +69,24 @@ flowchart LR
 
 Los errores de validación devuelven `400` e identifican el campo. Las quejas administrativas se comparan sin distinguir mayúsculas y tras recortar espacios exteriores, conservando los acentos. El nivel 5 se aplica al caso residual administrativo según E5. El SLA se fija al registrar y se considera vencido cuando el tiempo actual supera su fecha límite. El escalamiento no reinicia el tiempo en el estado clínico. El contrato del ejercicio no incluye sede.
 
+### Postman
+
+1. Importa la [colección Vidacruz](docs/postman/Vidacruz.postman_collection.json) y selecciona un entorno importado: [Azure](docs/postman/Vidacruz-azure.postman_environment.json) para la demostración o [Local](docs/postman/Vidacruz-local.postman_environment.json) para Docker Compose.
+2. Pega en el valor local de `apiKey` la clave del entorno. En local, usa el valor de `APP_API_KEY` definido en `.env`. Para Azure, solicita la clave de la demostración por el canal de entrega. La colección aplica `X-API-Key` a todas las solicitudes.
+3. En **Triage**, ejecuta **Registrar paciente**. Postman guarda `patientId` automáticamente para consultar el registro, pasarlo a consulta y darlo de alta. Usa datos ficticios. **Consultar reporte de operación** usa la última hora de forma predeterminada.
+4. En **Asistente**, prueba el estado de urgencias y las consultas con y sin coincidencias. Abre **Alertas SSE** por separado. Para reanudar el flujo, copia el último ID recibido a `lastEventId`.
+
+Los archivos de entorno del repositorio tienen `apiKey` en blanco y están listos para compartir. Conserva la clave como valor local de Postman.
+
+### Swagger UI y OpenAPI
+
+| Servicio | Swagger UI local | Swagger UI en Azure | Contrato OpenAPI |
+| --- | --- | --- | --- |
+| Triage | [localhost:8081](http://localhost:8081/triage/swagger-ui/index.html) | [Triage](https://vidacruzdemod613dd3e8.eastus2.cloudapp.azure.com/triage/swagger-ui/index.html) | [openapi.yaml](triage/src/main/resources/api-docs-contract/openapi.yaml) |
+| Asistente | [localhost:8082](http://localhost:8082/asistente/swagger-ui/index.html) | [Asistente](https://vidacruzdemod613dd3e8.eastus2.cloudapp.azure.com/asistente/swagger-ui/index.html) | [openapi.yaml](assistant/src/main/resources/api-docs-contract/openapi.yaml) |
+
+La documentación se abre sin clave. Para ejecutar una petición desde Swagger UI, pulsa **Authorize**, introduce la clave del entorno y usa **Try it out**. Swagger envía `X-API-Key` a la API del mismo origen. Para visualizar alertas SSE a medida que llegan, usa Postman o el ejemplo con `curl` incluido abajo.
+
 ## Recorrido de prueba
 
 Los ejemplos usan PowerShell. Carga en `$env:APP_API_KEY` el mismo valor configurado en `.env`. Registra un paciente ficticio, conserva su ID y pásalo a consulta:

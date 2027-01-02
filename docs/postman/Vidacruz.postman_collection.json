@@ -1,0 +1,465 @@
+{
+  "info": {
+    "name": "Vidacruz · API de urgencias",
+    "description": "Prueba Triage y Asistente con datos ficticios. Selecciona el entorno Azure o Local y configura apiKey. Ejecuta primero Registrar paciente para guardar patientId. Abre la solicitud de Alertas SSE por separado.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "apikey",
+    "apikey": [
+      {
+        "key": "key",
+        "value": "X-API-Key",
+        "type": "string"
+      },
+      {
+        "key": "value",
+        "value": "{{apiKey}}",
+        "type": "string"
+      },
+      {
+        "key": "in",
+        "value": "header",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "patientId",
+      "value": ""
+    },
+    {
+      "key": "lastEventId",
+      "value": "0"
+    },
+    {
+      "key": "reportFrom",
+      "value": ""
+    },
+    {
+      "key": "reportTo",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Triage",
+      "item": [
+        {
+          "name": "Registrar paciente",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{triageUrl}}/triage/pacientes",
+              "host": [
+                "{{triageUrl}}"
+              ],
+              "path": [
+                "triage",
+                "pacientes"
+              ]
+            },
+            "description": "Crea un registro ficticio NO_URGENTE. Si se crea, guarda su UUID en patientId.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombreCompleto\": \"Paciente ficticio Postman\",\n  \"edad\": 30,\n  \"frecuenciaCardiaca\": 72,\n  \"presionSistolica\": 120,\n  \"presionDiastolica\": 80,\n  \"spo2\": 98,\n  \"temperatura\": 36.5,\n  \"dolor\": 2,\n  \"gcs\": 15,\n  \"quejaPrincipal\": \"Herida por cortar\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  pm.collectionVariables.set(\"patientId\", pm.response.json().id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar paciente",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{triageUrl}}/triage/pacientes/{{patientId}}",
+              "host": [
+                "{{triageUrl}}"
+              ],
+              "path": [
+                "triage",
+                "pacientes",
+                "{{patientId}}"
+              ]
+            },
+            "description": "Devuelve el detalle del paciente guardado por Registrar paciente."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cambiar a EN_CONSULTA",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{triageUrl}}/triage/pacientes/{{patientId}}/estado",
+              "host": [
+                "{{triageUrl}}"
+              ],
+              "path": [
+                "triage",
+                "pacientes",
+                "{{patientId}}",
+                "estado"
+              ]
+            },
+            "description": "Ejecuta este cambio después del registro y antes del alta.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"estado\": \"EN_CONSULTA\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Dar de alta",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{triageUrl}}/triage/pacientes/{{patientId}}/estado",
+              "host": [
+                "{{triageUrl}}"
+              ],
+              "path": [
+                "triage",
+                "pacientes",
+                "{{patientId}}",
+                "estado"
+              ]
+            },
+            "description": "Cierra el registro ficticio. ALTA es un estado terminal.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"estado\": \"ALTA\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar reporte de operación",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{triageUrl}}/triage/reportes/operacion?desde={{reportFrom}}&hasta={{reportTo}}",
+              "host": [
+                "{{triageUrl}}"
+              ],
+              "path": [
+                "triage",
+                "reportes",
+                "operacion"
+              ],
+              "query": [
+                {
+                  "key": "desde",
+                  "value": "{{reportFrom}}"
+                },
+                {
+                  "key": "hasta",
+                  "value": "{{reportTo}}"
+                }
+              ]
+            },
+            "description": "Por defecto consulta la última hora. Puedes sobrescribir el rango con reportFrom y reportTo en formato ISO 8601."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const now = Date.now();",
+                  "pm.variables.set(\"reportFrom\", pm.variables.get(\"reportFrom\") || new Date(now - 3600000).toISOString());",
+                  "pm.variables.set(\"reportTo\", pm.variables.get(\"reportTo\") || new Date(now + 1000).toISOString());"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Alertas SSE",
+      "item": [
+        {
+          "name": "Escuchar alertas de escalamiento (SSE)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              },
+              {
+                "key": "Last-Event-ID",
+                "value": "{{lastEventId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{triageUrl}}/triage/alertas/escalamientos",
+              "host": [
+                "{{triageUrl}}"
+              ],
+              "path": [
+                "triage",
+                "alertas",
+                "escalamientos"
+              ]
+            },
+            "description": "Ejecuta manualmente. La conexión queda abierta y puede esperar a que llegue una alerta. Para reanudarla, pon el último ID recibido en lastEventId."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Asistente",
+      "item": [
+        {
+          "name": "Consultar estado de urgencias",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{assistantUrl}}/asistente/estado-urgencias",
+              "host": [
+                "{{assistantUrl}}"
+              ],
+              "path": [
+                "asistente",
+                "estado-urgencias"
+              ]
+            },
+            "description": "Devuelve el conteo de pacientes activos por nivel, actualizado de forma asíncrona."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar un protocolo con fuentes",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{assistantUrl}}/asistente/consulta",
+              "host": [
+                "{{assistantUrl}}"
+              ],
+              "path": [
+                "asistente",
+                "consulta"
+              ]
+            },
+            "description": "Consulta de ejemplo contra el corpus de protocolos.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pregunta\": \"¿Cuáles son las medidas iniciales ante una crisis hipertensiva?\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar sin coincidencia",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{assistantUrl}}/asistente/consulta",
+              "host": [
+                "{{assistantUrl}}"
+              ],
+              "path": [
+                "asistente",
+                "consulta"
+              ]
+            },
+            "description": "Muestra el aviso y una lista de fuentes vacía cuando el corpus no cubre la pregunta.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pregunta\": \"¿Cuál es el calendario de mantenimiento de impresoras?\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
