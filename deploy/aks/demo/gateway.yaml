@@ -1,0 +1,106 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gateway-config
+  namespace: vidacruz
+data:
+  Caddyfile: |
+    {
+      admin off
+    }
+    {$PUBLIC_HOST} {
+      handle /triage/* {
+        reverse_proxy triage:8081 {
+          flush_interval -1
+        }
+      }
+      handle /asistente/* {
+        reverse_proxy assistant:8082
+      }
+      respond 404
+    }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: gateway-tls
+  namespace: vidacruz
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: managed-csi
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway
+  namespace: vidacruz
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: gateway
+  template:
+    metadata:
+      labels:
+        app: gateway
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: caddy
+          image: caddy:2.10-alpine
+          env:
+            - name: PUBLIC_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: gateway-public-host
+                  key: PUBLIC_HOST
+          ports:
+            - name: http
+              containerPort: 80
+            - name: https
+              containerPort: 443
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          readinessProbe:
+            tcpSocket:
+              port: http
+          volumeMounts:
+            - name: config
+              mountPath: /etc/caddy/Caddyfile
+              subPath: Caddyfile
+              readOnly: true
+            - name: tls
+              mountPath: /data
+      volumes:
+        - name: config
+          configMap:
+            name: gateway-config
+        - name: tls
+          persistentVolumeClaim:
+            claimName: gateway-tls
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway
+  namespace: vidacruz
+spec:
+  type: LoadBalancer
+  selector:
+    app: gateway
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+    - name: https
+      port: 443
+      targetPort: https
