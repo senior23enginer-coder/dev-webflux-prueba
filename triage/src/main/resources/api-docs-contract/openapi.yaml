@@ -1,0 +1,235 @@
+openapi: 3.0.3
+info:
+  title: Vidacruz · API de Triage
+  version: '1.0.0'
+  description: Registro y clasificación de pacientes, cambios de estado, alertas de SLA y reporte de operación. Usa datos ficticios en la demostración.
+servers:
+  - url: /
+    description: Origen de la documentación actual, local o Azure.
+security:
+  - ApiKey: []
+tags:
+  - name: Pacientes
+  - name: Reportes
+  - name: Alertas
+paths:
+  /triage/pacientes:
+    post:
+      tags: [Pacientes]
+      operationId: registerPatient
+      summary: Registrar y clasificar un paciente
+      description: Persiste el registro y su auditoría, y publica el evento de registro de forma asíncrona.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PatientRegistration' }
+      responses:
+        '201':
+          description: Registro creado en estado REGISTRADO.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RegistrationResult' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+  /triage/pacientes/{id}:
+    parameters:
+      - $ref: '#/components/parameters/PatientId'
+    get:
+      tags: [Pacientes]
+      operationId: getPatient
+      summary: Consultar el registro y estado de un paciente
+      responses:
+        '200': { $ref: '#/components/responses/PatientDetails' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/PatientNotFound' }
+  /triage/pacientes/{id}/estado:
+    parameters:
+      - $ref: '#/components/parameters/PatientId'
+    patch:
+      tags: [Pacientes]
+      operationId: changePatientStatus
+      summary: Cambiar el estado clínico
+      description: Desde REGISTRADO se admite EN_CONSULTA o ALTA. Desde EN_CONSULTA solo se admite ALTA. ALTA es terminal.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [estado]
+              properties:
+                estado: { type: string, enum: [EN_CONSULTA, ALTA] }
+            examples:
+              consulta: { value: { estado: EN_CONSULTA } }
+              alta: { value: { estado: ALTA } }
+      responses:
+        '200': { $ref: '#/components/responses/PatientDetails' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/PatientNotFound' }
+        '409':
+          description: El cambio no está permitido desde el estado actual.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+  /triage/reportes/operacion:
+    get:
+      tags: [Reportes]
+      operationId: getOperationReport
+      summary: Consultar actividad y tiempos de espera por hora
+      description: Agrupa por hora UTC de registro dentro de [desde, hasta). La espera mide desde el registro hasta la primera consulta. Los pacientes que nunca entraron a consulta cuentan como registrados y quedan fuera del promedio y p95.
+      parameters:
+        - name: desde
+          in: query
+          required: true
+          description: Inicio inclusivo, con offset o Z.
+          schema: { type: string, format: date-time }
+          example: '2027-01-02T04:00:00Z'
+        - name: hasta
+          in: query
+          required: true
+          description: Fin exclusivo, posterior a desde, con offset o Z.
+          schema: { type: string, format: date-time }
+          example: '2027-01-02T05:00:00Z'
+      responses:
+        '200':
+          description: Horas con registros, en orden ascendente. Devuelve una lista vacía si el rango carece de registros.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/HourlyReport' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /triage/alertas/escalamientos:
+    get:
+      tags: [Alertas]
+      operationId: streamEscalations
+      summary: Escuchar alertas de escalamiento por SSE
+      description: Emite eventos paciente_escalado. Cada campo data contiene JSON con el cursor, el ID del evento, el ID del paciente, el nivel y la fecha. La conexión permanece abierta y puede esperar hasta que exista un evento. Para ver los eventos mientras llegan, usa Postman o curl -N.
+      parameters:
+        - name: Last-Event-ID
+          in: header
+          description: Último cursor recibido. La reconexión devuelve los eventos posteriores.
+          schema: { type: integer, format: int64, minimum: 0, default: 0 }
+      responses:
+        '200':
+          description: Flujo continuo con eventos formateados como text/event-stream.
+          content:
+            text/event-stream:
+              schema: { type: string }
+              example: |
+                id:3
+                event:paciente_escalado
+                data:{"cursor":3,"eventoId":"834cfbea-c668-45b2-a3de-a27662fde257","pacienteId":"7135aa9f-438f-4df9-a61f-7d9d38cb6529","nivel":"CRITICO","timestamp":"2027-01-02T04:30:00Z"}
+
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+components:
+  securitySchemes:
+    ApiKey:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: Clave del entorno, entregada por separado.
+  parameters:
+    PatientId:
+      name: id
+      in: path
+      required: true
+      description: UUID devuelto al registrar el paciente.
+      schema: { type: string, format: uuid }
+  responses:
+    Unauthorized:
+      description: Clave ausente o inválida. La respuesta no incluye cuerpo.
+    InvalidRequest:
+      description: Solicitud inválida. Si falla la validación del cuerpo, campos identifica los valores inválidos.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    UnsupportedMediaType:
+      description: El cuerpo debe enviarse como application/json.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    PatientNotFound:
+      description: No existe un paciente con ese UUID.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    PatientDetails:
+      description: Registro y estado actual.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/PatientDetails' }
+  schemas:
+    Problem:
+      type: object
+      properties:
+        type: { type: string, format: uri-reference }
+        title: { type: string }
+        status: { type: integer, format: int32 }
+        detail: { type: string }
+        instance: { type: string, format: uri-reference }
+        campos:
+          type: object
+          additionalProperties: { type: string }
+    Level:
+      type: string
+      enum: [CRITICO, URGENTE, URGENTE_2, NO_URGENTE, NO_URGENTE_2]
+    Status:
+      type: string
+      enum: [REGISTRADO, EN_CONSULTA, ALTA]
+    PatientRegistration:
+      type: object
+      required: [nombreCompleto, edad, frecuenciaCardiaca, presionSistolica, presionDiastolica, spo2, temperatura, dolor, gcs, quejaPrincipal]
+      properties:
+        nombreCompleto: { type: string, minLength: 3, maxLength: 100, example: Paciente ficticio }
+        edad: { type: integer, minimum: 0, maximum: 120, example: 30 }
+        frecuenciaCardiaca: { type: integer, minimum: 20, maximum: 250, description: Latidos por minuto., example: 72 }
+        presionSistolica: { type: integer, minimum: 60, maximum: 260, description: Presión sistólica en mmHg., example: 120 }
+        presionDiastolica: { type: integer, minimum: 30, maximum: 160, description: Presión diastólica en mmHg. Debe ser menor que la sistólica., example: 80 }
+        spo2: { type: number, minimum: 70, maximum: 100, description: Saturación de oxígeno en porcentaje., example: 98 }
+        temperatura: { type: number, minimum: 34, maximum: 42, description: Temperatura en grados Celsius., example: 36.5 }
+        dolor: { type: integer, minimum: 0, maximum: 10, example: 2 }
+        gcs: { type: integer, minimum: 3, maximum: 15, description: Escala de coma de Glasgow., example: 15 }
+        quejaPrincipal: { type: string, minLength: 1, example: Herida por cortar }
+    RegistrationResult:
+      type: object
+      required: [id, nivel, slaMinutos, estado, fechaRegistro]
+      properties:
+        id: { type: string, format: uuid, example: '7135aa9f-438f-4df9-a61f-7d9d38cb6529' }
+        nivel: { $ref: '#/components/schemas/Level' }
+        slaMinutos: { type: integer, minimum: 1, example: 60 }
+        estado: { $ref: '#/components/schemas/Status' }
+        fechaRegistro: { type: string, format: date-time, example: '2027-01-02T04:29:00Z' }
+    PatientDetails:
+      allOf:
+        - $ref: '#/components/schemas/RegistrationResult'
+        - type: object
+          required: [datos, escalado, segundosEstadoActual]
+          properties:
+            datos: { $ref: '#/components/schemas/PatientRegistration' }
+            escalado: { type: boolean, example: false }
+            segundosEstadoActual: { type: integer, format: int64, minimum: 0, example: 12 }
+    HourlyReport:
+      type: object
+      required: [hora, totalRegistrados, porNivel, esperaPromedioMinutos, esperaP95Minutos]
+      properties:
+        hora: { type: string, format: date-time, example: '2027-01-02T04:00:00Z' }
+        totalRegistrados: { type: integer, format: int64, minimum: 1, example: 1 }
+        porNivel:
+          type: object
+          required: [CRITICO, URGENTE, URGENTE_2, NO_URGENTE, NO_URGENTE_2]
+          properties:
+            CRITICO: { type: integer, format: int64, minimum: 0, example: 0 }
+            URGENTE: { type: integer, format: int64, minimum: 0, example: 0 }
+            URGENTE_2: { type: integer, format: int64, minimum: 0, example: 0 }
+            NO_URGENTE: { type: integer, format: int64, minimum: 0, example: 1 }
+            NO_URGENTE_2: { type: integer, format: int64, minimum: 0, example: 0 }
+        esperaPromedioMinutos: { type: number, format: double, nullable: true, example: 0.5 }
+        esperaP95Minutos: { type: number, format: double, nullable: true, example: 0.5 }

@@ -1,0 +1,118 @@
+openapi: 3.0.3
+info:
+  title: Vidacruz · API del Asistente Clínico
+  version: '1.0.0'
+  description: Consulta de protocolos con fuentes y conteo de pacientes activos. Usa datos ficticios en la demostración.
+servers:
+  - url: /
+    description: Origen de la documentación actual, local o Azure.
+security:
+  - ApiKey: []
+tags:
+  - name: Asistente
+paths:
+  /asistente/consulta:
+    post:
+      tags: [Asistente]
+      operationId: consultProtocol
+      summary: Consultar el corpus de protocolos
+      description: Devuelve una respuesta con citas por protocolo y sección. Cuando la pregunta no coincide con el corpus, devuelve un aviso y fuentes vacías. La demostración en Azure usa el proveedor simulado.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Question' }
+            examples:
+              protocolo: { value: { pregunta: '¿Cuáles son las medidas iniciales ante una crisis hipertensiva?' } }
+              sinCoincidencia: { value: { pregunta: '¿Cuál es el calendario de mantenimiento de impresoras?' } }
+      responses:
+        '200':
+          description: Resultado de la consulta, con las fuentes recuperadas o una lista vacía.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Answer' }
+              example:
+                respuesta: No existe protocolo disponible para la pregunta.
+                fuentes: []
+        '400':
+          description: Pregunta ausente, vacía o inválida.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '415':
+          description: El cuerpo debe enviarse como application/json.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '503':
+          description: Proveedor LLM no disponible o circuito abierto.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              example:
+                status: 503
+                detail: El proveedor LLM no está disponible. Intente más tarde.
+  /asistente/estado-urgencias:
+    get:
+      tags: [Asistente]
+      operationId: getEmergencyStatus
+      summary: Consultar el conteo de pacientes activos por nivel
+      description: Cuenta pacientes REGISTRADO y EN_CONSULTA. La proyección se actualiza conforme se procesan los eventos de Kafka.
+      responses:
+        '200':
+          description: Conteo global desglosado en los cinco niveles.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EmergencyStatus' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+components:
+  securitySchemes:
+    ApiKey:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: Clave del entorno, entregada por separado.
+  responses:
+    Unauthorized:
+      description: Clave ausente o inválida. La respuesta no incluye cuerpo.
+  schemas:
+    Question:
+      type: object
+      required: [pregunta]
+      properties:
+        pregunta: { type: string, minLength: 1, maxLength: 2000 }
+    Answer:
+      type: object
+      required: [respuesta, fuentes]
+      properties:
+        respuesta: { type: string }
+        fuentes:
+          type: array
+          items: { $ref: '#/components/schemas/Source' }
+    Source:
+      type: object
+      required: [protocolo, seccion]
+      properties:
+        protocolo: { type: string, example: PROTO-001 }
+        seccion: { type: string, example: Medidas iniciales }
+    EmergencyStatus:
+      type: object
+      required: [CRITICO, URGENTE, URGENTE_2, NO_URGENTE, NO_URGENTE_2]
+      properties:
+        CRITICO: { type: integer, format: int64, minimum: 0, example: 0 }
+        URGENTE: { type: integer, format: int64, minimum: 0, example: 0 }
+        URGENTE_2: { type: integer, format: int64, minimum: 0, example: 0 }
+        NO_URGENTE: { type: integer, format: int64, minimum: 0, example: 1 }
+        NO_URGENTE_2: { type: integer, format: int64, minimum: 0, example: 0 }
+    Problem:
+      type: object
+      properties:
+        type: { type: string, format: uri-reference }
+        title: { type: string }
+        status: { type: integer, format: int32 }
+        detail: { type: string }
+        instance: { type: string, format: uri-reference }
+        campos:
+          type: object
+          additionalProperties: { type: string }

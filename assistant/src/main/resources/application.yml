@@ -54,6 +54,7 @@ logging:
       console: logstash
 app:
   api-key: ${APP_API_KEY:}
+  documentation-path: /asistente/swagger-ui
   llm:
     modo: ${APP_LLM_MODO:openai}
     timeout: ${LLM_TIMEOUT:PT20S}

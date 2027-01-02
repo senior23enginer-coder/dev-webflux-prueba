@@ -137,6 +137,23 @@ class IntegrationTest(unittest.TestCase):
         self.assertEqual(code, 404)
         self.assertEqual(data["detail"], "Paciente no encontrado")
 
+    def test_public_swagger_documentation(self):
+        for base_url, prefix, operation in (
+            (TRIAGE, "/triage", "registerPatient"),
+            (ASSISTANT, "/asistente", "consultProtocol"),
+        ):
+            docs = base_url + prefix + "/swagger-ui/"
+            for name, fragment in (
+                ("index.html", b'./swagger-initializer.js'),
+                ("swagger-initializer.js", b'./openapi.yaml'),
+                ("swagger-ui-bundle.js", b'SwaggerUIBundle'),
+                ("swagger-ui.css", b'.swagger-ui'),
+                ("openapi.yaml", operation.encode()),
+            ):
+                with self.subTest(prefix=prefix, file=name), urlopen(docs + name, timeout=15) as response:
+                    self.assertEqual(response.status, 200)
+                    self.assertIn(fragment, response.read())
+
     def test_rag_citations_and_abstention(self):
         cases = (
             ("¿Cuáles son las medidas iniciales ante una crisis hipertensiva?", "PROTO-001", "Medidas iniciales"),
