@@ -13,7 +13,7 @@ Esta base incluye un namespace, los dos Deployments, sus Services internos y son
 
 Construir las dos imágenes con el argumento `SERVICE`, publicarlas con etiquetas inmutables en el registro elegido y sustituir `vidacruz-triage:local` y `vidacruz-assistant:local` mediante un overlay Kustomize. Configurar el acceso del clúster al registro. Los parámetros de red, autenticación y TLS dependen de los servicios provisionados. Si Kafka se administra por separado, provisionar `triaje.eventos` con tres particiones y la replicación y permisos del entorno. Los secretos se suministran fuera de Git.
 
-Publicar los prefijos `/triage` y `/asistente` mediante la entrada HTTPS del clúster. Comprobar que admite el flujo SSE. Verificar la URL externa y ambas APIs con una clave autorizada antes de entregar. Esta base no acredita una URL desplegada.
+Publicar los prefijos `/triage` y `/asistente` mediante la entrada HTTPS del clúster. Comprobar que admite el flujo SSE. Verificar la URL externa y ambas APIs con una clave autorizada antes de entregar. El [README principal](../../README.md#demostración-en-azure) enlaza el entorno de demostración.
 
 Para revisar la salida sin acceder a un clúster:
 

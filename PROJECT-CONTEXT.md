@@ -145,15 +145,10 @@ La p. 8 dice que el evaluador no responderá preguntas durante el desarrollo. Es
 | Código, configuración e infraestructura del proyecto | Los servicios, las pruebas, el README y los ADR están implementados. Los manifests de AKS incluyen los servicios y sus dependencias de demostración. |
 | Java, Git y herramientas locales | Se verificó la compilación con Java Temurin 21 y Maven 3.9. Los manifests se revisaron con `kubectl kustomize`. |
 | Motor Docker | Docker Compose levantó PostgreSQL, Kafka, Redis y ambos servicios para las pruebas de integración. |
-| Proveedor LLM | GPT-5.4 mini se verificó con la API de OpenAI. La credencial se configura en el entorno. El proveedor simulado permite reproducir las pruebas sin credenciales. |
+| Proveedor LLM | El Asistente admite GPT-5.4 mini con una clave de OpenAI configurada en el entorno. La demostración en Azure y las pruebas usan el proveedor simulado. |
 | GitHub | El repositorio [dev-webflux-prueba](https://github.com/senior23enginer-coder/dev-webflux-prueba) es público. |
 | Azure | La demostración usa AKS en East US 2, Azure Container Registry y un gateway HTTPS. Los detalles de acceso al entorno están en el README. |
-| Fechas y canal de entrega | El enunciado indica tres días. Quedan por identificar el inicio, el cierre y los datos de entrega que haya comunicado quien organizó la prueba. |
-
-Preguntas pendientes para el cierre de la entrega:
-
-1. ¿Qué suscripción o entorno de Azure está autorizado para el despliegue y quién puede habilitar los recursos y permisos necesarios?
-2. ¿Desde cuándo corre el plazo de tres días y por qué canal debe entregarse la URL?
+| Fechas y canal de entrega | El enunciado indica tres días. El correo de invitación especifica la fecha de cierre y el canal de entrega. |
 
 ## Cierre de aceptación (pp. 7–8)
 
@@ -175,4 +170,4 @@ La evaluación incluye además diseño de microservicios, manejo de errores, seg
 | Docker Compose | 4 pruebas de integración aprobadas con GPT real. Los casos cubren validación, estados, proyección Redis, reporte, escalamiento, alertas SSE y citas o abstención. |
 | Reconstrucción de la vista | En un entorno temporal, el Asistente reconstruyó el conteo desde Kafka con Redis vacío, un grupo nuevo y Triage detenido. |
 | Observabilidad y corpus | Se verificaron las sondas de Compose y las tres métricas requeridas. Las siete secciones del corpus corresponden a los tres protocolos del PDF. |
-| Kubernetes y Azure | AKS completó el rollout de Triage y Asistente. Kafka tiene tres particiones en `triaje.eventos` y la URL pública comprueba la autenticación en HTTPS. |
+| Kubernetes y Azure | AKS completó el rollout de Triage y Asistente. Se verificaron las tres particiones de `triaje.eventos`, la autenticación HTTPS, el flujo de negocio, el reporte, la proyección y la entrega y reconexión de alertas SSE. |
